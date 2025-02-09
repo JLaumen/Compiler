@@ -1,2 +1,5 @@
 # Haskell build files
 dist-newstyle/
+
+# VSCode files
+.vscode/
