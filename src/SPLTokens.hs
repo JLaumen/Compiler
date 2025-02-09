@@ -10,32 +10,26 @@ data Token
     | TokenBracketR
     | TokenParenthesisL
     | TokenParenthesisR
-
     -- Identifier
     | TokenId String
-
     -- List operations
     | TokenHead
     | TokenTail
-
     -- Literals
     | TokenCharLit Char
     | TokenFalse
-    | TokenIntLit  Int
+    | TokenIntLit Int
     | TokenTrue
-
     -- Operators
-    | TokenOp  String
+    | TokenOp String
     | TokenOp1 String
     | TokenOp2 String
-
     -- Punctuation
     | TokenAssign
     | TokenColon
     | TokenComma
     | TokenDot
     | TokenSemicolon
-
     -- Reserved keywords
     | TokenBool
     | TokenChar
@@ -46,12 +40,11 @@ data Token
     | TokenVar
     | TokenVoid
     | TokenWhile
-
     deriving (Eq, Show)
 
 data PosToken = PosToken
-    { token    :: Token
-    , posn :: !(Int, Int)
+    { token :: Token
+    , posn  :: !(Int, Int)
     }
     deriving (Eq)
 
