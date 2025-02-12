@@ -35,8 +35,8 @@ $white+ ;
 "}" { \p _ -> mkPosToken TokenBraceR p }
 "[" { \p _ -> mkPosToken TokenBracketL p }
 "]" { \p _ -> mkPosToken TokenBracketR p }
-"(" { \p _ -> mkPosToken TokenParenthesisL p }
-")" { \p _ -> mkPosToken TokenParenthesisR p }
+"(" { \p _ -> mkPosToken TokenParenL p }
+")" { \p _ -> mkPosToken TokenParenR p }
 
 -- List operations
 "hd" { \p _ -> mkPosToken TokenHead p }
@@ -49,13 +49,23 @@ $white+ ;
 -- Operators
 -- The 2-character operators should come before the
 -- 1-character operators because of overlapping regexes.
-"==" | "<=" | ">=" | "!=" | "&&" | "||" { \p s -> mkPosToken (TokenOp2 s) p }
-"+" | "-"                               { \p s -> mkPosToken (TokenOp s) p }
-"*" | "/" | "%" | "<" | ">" | ":"       { \p s -> mkPosToken (TokenOp2 s) p }
-"!"                                     { \p s -> mkPosToken (TokenOp1 s) p }
+"==" { \p _ -> mkPosToken TokenEqEq p }
+"<=" { \p _ -> mkPosToken TokenLangleEq p }
+">=" { \p _ -> mkPosToken TokenRangleEq p }
+"!=" { \p _ -> mkPosToken TokenExclEq p }
+"&&" { \p _ -> mkPosToken TokenAmpAmp p }
+"||" { \p _ -> mkPosToken TokenPipePipe p }
+"+" { \p _ -> mkPosToken TokenPlus p }
+"-" { \p _ -> mkPosToken TokenMinus p }
+"*" { \p _ -> mkPosToken TokenStar p }
+"/" { \p _ -> mkPosToken TokenSlash p }
+"%" { \p _ -> mkPosToken TokenPercent p }
+"<" { \p _ -> mkPosToken TokenLangle p }
+">" { \p _ -> mkPosToken TokenRangle p }
+"!" { \p _ -> mkPosToken TokenExcl p }
 
 -- Punctuation
-"=" { \p _ -> mkPosToken TokenAssign p }
+"=" { \p _ -> mkPosToken TokenEq p }
 ":" { \p _ -> mkPosToken TokenColon p }
 "," { \p _ -> mkPosToken TokenComma p }
 "." { \p _ -> mkPosToken TokenDot p }

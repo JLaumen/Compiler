@@ -3,3 +3,8 @@ dist-newstyle/
 
 # VSCode files
 .vscode/
+
+# Generated files
+src/Lexer.hs
+src/Parser.hs
+src/Parser.info

@@ -61,15 +61,24 @@ executable spl-compiler
     main-is:          Main.hs
 
     -- Modules included in this executable, other than Main.
-    other-modules: Lexer, SPLTokens
+    other-modules:
+        AST,
+        Lexer,
+        Parser,
+        PrettyPrinter,
+        SPLTokens
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
 
     -- Other library packages from which modules are imported.
-    build-depends:    array, base ^>=4.17.2.1
+    build-depends:
+        array,
+        base ^>=4.17.2.1
 
-    build-tool-depends: alex:alex
+    build-tool-depends:
+        alex:alex,
+        happy:happy
 
     -- Directories containing source files.
     hs-source-dirs:   src

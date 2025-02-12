@@ -9,6 +9,9 @@ repl:
 .PHONY: clean
 clean:
 	rm -rf dist-newstyle
+	rm -f src/Lexer.hs
+	rm -f src/Parser.hs
+	rm -f src/Parser.info
 
 .PHONY: format
 format:
