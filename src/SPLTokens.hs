@@ -4,42 +4,56 @@ module SPLTokens where
 
 data Token
     -- Brackets
-    = TokenBraceL
-    | TokenBraceR
-    | TokenBracketL
-    | TokenBracketR
-    | TokenParenthesisL
-    | TokenParenthesisR
+    = TokenBraceL -- {
+    | TokenBraceR -- }
+    | TokenBracketL -- [
+    | TokenBracketR -- ]
+    | TokenParenL -- (
+    | TokenParenR -- )
     -- Identifier
-    | TokenId String
+    | TokenId String -- <String>
     -- List operations
-    | TokenHead
-    | TokenTail
+    | TokenHead -- hd
+    | TokenTail -- tl
     -- Literals
-    | TokenCharLit Char
-    | TokenFalse
-    | TokenIntLit Int
-    | TokenTrue
-    -- Operators
-    | TokenOp String
-    | TokenOp1 String
-    | TokenOp2 String
+    | TokenCharLit Char -- <Char>
+    | TokenFalse -- False
+    | TokenIntLit Int -- <Int>
+    | TokenTrue -- True
+    -- Unary/binary operators
+    | TokenPlus -- +
+    | TokenMinus -- -
+    -- Unary operators
+    | TokenExcl -- !
+    -- Binary operators
+    | TokenStar -- *
+    | TokenSlash -- /
+    | TokenPercent -- %
+    | TokenEqEq -- ==
+    | TokenLangle -- <
+    | TokenRangle -- >
+    | TokenLangleEq -- <=
+    | TokenRangleEq -- >=
+    | TokenExclEq -- !=
+    | TokenAmpAmp -- &&
+    | TokenPipePipe -- ||
+    -- Binary operators/punctuation
+    | TokenColon -- :
     -- Punctuation
-    | TokenAssign
-    | TokenColon
-    | TokenComma
-    | TokenDot
-    | TokenSemicolon
+    | TokenEq -- =
+    | TokenComma -- ,
+    | TokenDot -- .
+    | TokenSemicolon -- ;
     -- Reserved keywords
-    | TokenBool
-    | TokenChar
-    | TokenElse
-    | TokenIf
-    | TokenInt
-    | TokenReturn
-    | TokenVar
-    | TokenVoid
-    | TokenWhile
+    | TokenBool -- Bool
+    | TokenChar -- Char
+    | TokenElse -- else
+    | TokenIf -- if
+    | TokenInt -- Int
+    | TokenReturn -- return
+    | TokenVar -- var
+    | TokenVoid -- Void
+    | TokenWhile -- while
     deriving (Eq, Show)
 
 data PosToken = PosToken
