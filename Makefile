@@ -16,3 +16,7 @@ clean:
 .PHONY: format
 format:
 	stylish-haskell -c .stylish-haskell.yaml -i -r src
+
+.PHONY: parser
+parser:
+	happy src/Parser.y --ghc -i

@@ -62,11 +62,12 @@ executable spl-compiler
 
     -- Modules included in this executable, other than Main.
     other-modules:
-        AST,
-        Lexer,
         Parser,
-        PrettyPrinter,
-        SPLTokens
+        Parser.AST,
+        Parser.Lexer,
+        Parser.ParseM,
+        Parser.PrettyPrinter,
+        Parser.SPLTokens
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
