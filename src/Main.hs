@@ -28,6 +28,7 @@ runParser filePath = do
     case ast of
         ParseM (Just tree) errs -> do
             print tree
+            putStrLn "\n\ESC[01mPrettified tree:\ESC[0m"
             prettyPrint tree
             reportErrors filePath content errs
         ParseM Nothing errs -> do

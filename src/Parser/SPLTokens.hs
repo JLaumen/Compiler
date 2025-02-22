@@ -1,5 +1,3 @@
-{-# LANGUAGE RecordWildCards #-}
-
 module Parser.SPLTokens where
 
 data Token
