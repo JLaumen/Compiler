@@ -1,9 +1,11 @@
-if ( 1 + 1 == 2 ) {
-    var1 = 10;
-    var2 = 2 - 2;
-} else {
-    var3 = [].hd;
-}
-if ( 1 > 2 ) {
-    var4 = -5;
+var test = fun(1,(2 + 3*1, 1);
+
+// The iterative version of the factorial function
+facI ( n : Int, m : 123) : Int {
+    var r = 1;
+    while ( n > 1 ) {
+        r = r * n;
+        n = n - 1;
+    }
+    return r;
 }
