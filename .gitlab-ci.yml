@@ -1,0 +1,25 @@
+stages:
+  - build
+
+image: haskell:latest
+
+variables:
+  CABAL_DIR: "$CI_PROJECT_DIR/.cabal"
+
+before_script:
+  - cabal update
+
+build:
+  stage: build
+  script:
+    - cabal build
+    - mkdir -p bin
+    - cp $(find dist-newstyle -executable -name "spl-compiler" -type f) bin/spl-compiler
+  artifacts:
+    paths:
+      - bin/spl-compiler
+
+cache:
+  key: cabal-cache
+  paths:
+    - .cabal/store
