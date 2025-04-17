@@ -1,0 +1,20 @@
+length(l : a) : a {
+    if (isEmpty(l)) {
+        return 0;
+    }
+    return 1 + length(l.tl);
+}
+
+last(l) {
+    var n = length(l);
+    if (n == 1) {
+        return l.hd;
+    }
+    return last(l.tl);
+}
+
+main() {
+    print(last(1:2:[]));
+    print(last(True:False:[]));
+    return;
+}

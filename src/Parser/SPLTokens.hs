@@ -1,5 +1,7 @@
 module Parser.SPLTokens where
 
+import Datastructures.Datatypes
+
 data Token
     -- Brackets
     = TokenBraceL
@@ -106,24 +108,6 @@ instance Show Token where
         TokenUnopened  -> "UNOPENED_COMMENT"
         TokenError     -> "ERROR"
         TokenEOF       -> "EOF") ++ "\""
-
-type Line = Int
-type Column = Int
-
-data Position = Position Line Column
-    deriving (Eq)
-
-instance Show Position where
-    show (Position line column) = show line ++ ":" ++ show column
-
-data Range = Range Position Position
-    deriving (Eq)
-
-instance Show Range where
-    show (Range pos1 pos2) = show pos1 ++ "-" ++ show pos2
-
-(<->) :: Range -> Range -> Range
-Range start _ <-> Range _ end = Range start end
 
 data RangedToken = RangedToken Token Range
     deriving (Eq)

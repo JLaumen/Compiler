@@ -35,6 +35,7 @@ main ( ) : Void {
         n = n + 1;
     }
     print ( ok );
+    return;
 }
 
 // A list based factorial function

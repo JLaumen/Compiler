@@ -1,12 +1,19 @@
+{-# LANGUAGE ImportQualifiedPost #-}
 module Main where
+
+import Datastructures.CompilerM
+import Datastructures.Datatypes
 
 import Parser
 import Parser.Lexer
-import Parser.ParseM
-import Parser.PrettyPrinter
-import Parser.SPLTokens
+import Parser.PrettyPrinter      qualified as PPP
+
+import Prelude                   hiding (lex)
 
 import System.Environment
+
+import TypeChecker
+import TypeChecker.PrettyPrinter qualified as TPP
 
 main :: IO ()
 main = do
@@ -18,7 +25,7 @@ main = do
 runLexer :: FilePath -> IO ()
 runLexer filePath = do
     content <- readFile filePath
-    let tokens = alexScanTokens content
+    let tokens = lex content
     print tokens
 
 runParser :: FilePath -> IO ()
@@ -26,16 +33,16 @@ runParser filePath = do
     content <- readFile filePath
     let ast = parse content
     case ast of
-        ParseM (Just tree) errs -> do
+        CompilerM (Just tree) errs -> do
             print tree
             putStrLn "\n\ESC[01mPrettified tree:\ESC[0m"
-            prettyPrint tree
+            PPP.prettyPrint tree
             reportErrors filePath content errs
-        ParseM Nothing errs -> do
+        CompilerM Nothing errs -> do
             reportErrors filePath content errs
             putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"
 
-reportErrors :: FilePath -> String -> [ParseError] -> IO ()
+reportErrors :: FilePath -> String -> [CompilerError] -> IO ()
 reportErrors filePath content (err:errs) = do
     putStrLn ""
     reportError filePath content err
@@ -44,7 +51,7 @@ reportErrors _ _ _ = putStrLn ""
 
 -- This code is horrible to look at, but most of it is just
 -- a lot of manual work to print a nicely formatted error message.
-reportError :: FilePath -> String -> ParseError -> IO ()
+reportError :: FilePath -> String -> CompilerError -> IO ()
 reportError filePath content (Range (Position line column1) (Position _ column2), err, errType, errSev, mPoss) = do
     -- Note the concatenation of the empty string.
     -- We do this since the "lines" function does not include
@@ -56,11 +63,35 @@ reportError filePath content (Range (Position line column1) (Position _ column2)
     let pointerIndent = concat $ replicate column1 " "
     let len = column2 - column1
     let pointers = concat $ replicate len "^"
-    putStrLn $  show errSev ++ ":\ESC[97m "++ show errType ++ " error in " ++ filePath ++ ":" ++ show line ++ ":" ++ show column1 ++ ":"
+    putStrLn $  show errSev ++ "\ESC[1m:\ESC[97m "++ show errType ++ " error in " ++ filePath ++ ":" ++ show line ++ ":" ++ show column1 ++ ":"
     putStrLn $ indent ++ err
     putStrLn $ indent ++ "\ESC[33m|"
     putStrLn $ show line ++ " |\ESC[0m " ++ take uc errorLine ++ "\ESC[33m" ++ take len (drop uc errorLine) ++ "\ESC[97m" ++ drop (len + uc) errorLine
     putStrLn $ indent ++ "\ESC[1m\ESC[33m|" ++ pointerIndent ++ pointers ++ "\ESC[97m"
     case mPoss of
-        Just poss -> putStrLn $ indent ++ "Possible tokens: " ++ poss ++ "\ESC[0m"
+        Just poss -> putStrLn $ indent ++ poss ++ "\ESC[0m"
         Nothing   -> putStr "\ESC[0m"
+
+runTypeChecker :: FilePath -> IO ()
+runTypeChecker filePath = do
+    content <- readFile filePath
+    let ast = parse content
+    case ast of
+        CompilerM (Just tree) _ -> do
+            let typeCheckedAST = typeCheck tree
+            print typeCheckedAST
+            case typeCheckedAST of
+                CompilerM (Just (typedTree, env, subs)) errs -> do
+                    print ""
+                    print env
+                    print ""
+                    print subs
+                    print ""
+                    reportErrors filePath content errs
+                    TPP.prettyPrint typedTree
+                CompilerM Nothing errs -> do
+                    reportErrors filePath content errs
+                    putStrLn "There were some unrecoverable errors, no type tree could be generated!"
+        CompilerM Nothing errs -> do
+            reportErrors filePath content errs
+            putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"

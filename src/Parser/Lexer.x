@@ -1,8 +1,11 @@
 {
-module Parser.Lexer where
+module Parser.Lexer (lex, lexer) where
 
+import Datastructures.CompilerM
+import Datastructures.Datatypes
 import Parser.ParseM
 import Parser.SPLTokens
+import Prelude hiding (lex)
 }
 
 %wrapper "posn"
@@ -103,7 +106,12 @@ mkAPos (Position line column) = AlexPn 0 line column
 mkRange :: AlexPosn -> Int -> Range
 mkRange pos@(AlexPn _ line column) len = Range (mkPos pos) (Position line (column + len))
 
-lexer :: (RangedToken -> P a) -> P a
+-- | Lexes a string into a list of tokens.
+lex :: String -> [Token]
+lex = alexScanTokens
+
+-- | Lexer function that is used by the parser.
+lexer :: (RangedToken -> ParseM a) -> ParseM a
 lexer cont s p = go (mkAPos p, '\n', [], s)
     where
         go inp@(pos, _, _, str) = case alexScan inp 0 of

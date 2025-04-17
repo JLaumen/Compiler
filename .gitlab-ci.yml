@@ -12,9 +12,7 @@ before_script:
 build:
   stage: build
   script:
-    - cabal build
-    - mkdir -p bin
-    - cp $(find dist-newstyle -executable -name "spl-compiler" -type f) bin/spl-compiler
+    - make build
   artifacts:
     paths:
       - bin/spl-compiler

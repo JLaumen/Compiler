@@ -1,0 +1,20 @@
+foo(b) {
+    if (b) {
+        return 37;
+    } else {
+        return 42;
+    }
+    b = !b;
+}
+
+var b = 4;
+
+main() {
+    if (b > 1 + 2 * 3 - 4) {
+        print(foo(False || True));
+        foo(True && False);
+        return;
+    } else {
+        return;
+    }
+}

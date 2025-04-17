@@ -1,0 +1,13 @@
+isEven(n) {
+    if (n == 0) {
+        return True;
+    }
+    return isOdd(n - 1);
+}
+
+isOdd(n) {
+    if (n == 0) {
+        return False;
+    }
+    return isEven(n - 1);
+}
