@@ -19,7 +19,7 @@ main :: IO ()
 main = do
     args <- getArgs
     case args of
-        (filePath:_) -> runParser filePath
+        (filePath:_) -> runTypeChecker filePath
         []           -> putStrLn "Please provide a file path as an argument."
 
 runLexer :: FilePath -> IO ()
