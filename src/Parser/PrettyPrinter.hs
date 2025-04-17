@@ -1,82 +1,66 @@
 module Parser.PrettyPrinter (prettyPrint) where
 
-import Parser.AST
+import Data.List          (intercalate)
+
+import Datastructures.AST
 
 prettyPrint :: SPL a -> IO ()
 prettyPrint spl = putStrLn $ prettifySPL spl
 
 prettifySPL :: SPL a -> String
-prettifySPL (SPL (decl:decls))
-    | null decls = case decl of
-        DeclVarDecl varDecl _ -> prettifyVarDecl varDecl ++ "\n"
-        DeclFunDecl funDecl _ -> prettifyFunDecl funDecl
-    | otherwise = prettifyDecl decl ++ "\n" ++ prettifySPL (SPL decls)
-prettifySPL (SPL []) = "\n"
+prettifySPL (SPL [])    = "\n"
+prettifySPL (SPL decls) = intercalate "\n\n" (map prettifyDecl decls)
 
 prettifyDecl :: Decl a -> String
 prettifyDecl (DeclVarDecl varDecl _) = prettifyVarDecl varDecl
 prettifyDecl (DeclFunDecl funDecl _) = prettifyFunDecl funDecl
 
-prettifyVarDecls :: [VarDecl a] -> String
-prettifyVarDecls (varDecl:varDecls) = "    " ++ prettifyVarDecl varDecl ++ "\n" ++ prettifyVarDecls varDecls
-prettifyVarDecls _                  = ""
-
-prettifyVarDecl :: VarDecl a -> String
-prettifyVarDecl (VarDeclVar idn fExp _)    = "var " ++ prettifyId idn ++ " = " ++ prettifyFExp fExp ++ ";"
-prettifyVarDecl (VarDeclType tp idn fExp _) = prettifyType tp ++ " " ++ prettifyId idn ++ " = " ++ prettifyFExp fExp ++ ";"
-
 prettifyFunDecl :: FunDecl a -> String
-prettifyFunDecl (FunDecl idn mFArgs mRetType varDecls stmts _) = prettifyId idn ++ "(" ++ case (mFArgs, mRetType) of
-    (Nothing, Nothing) -> ")" ++ " {\n" ++ prettifyVarDecls varDecls ++ prettifyStmts stmts 1 ++ "}\n"
-    (Nothing, Just retType) -> ")" ++ " : " ++ prettifyRetType retType ++ " {\n" ++ prettifyVarDecls varDecls ++ prettifyStmts stmts 1 ++ "}\n"
-    (Just fArgs, Nothing) -> prettifyFArgs fArgs ++ ")" ++ " {\n" ++ prettifyVarDecls varDecls ++ prettifyStmts stmts 1 ++ "}\n"
-    (Just fArgs, Just retType) -> prettifyFArgs fArgs ++ ")" ++ " : " ++ prettifyRetType retType ++ " {\n" ++ prettifyVarDecls varDecls ++ prettifyStmts stmts 1 ++ "}\n"
+prettifyFunDecl (FunDecl idn fArgs mRetType funLines _) = prettifyId idn ++ "(" ++ intercalate ", " (map prettifyFArg fArgs) ++ ")"
+    ++ maybe "" (\retType -> " : " ++ prettifyRetType retType) mRetType ++ " {\n" ++ prettifyFunLines funLines 1 ++ "}"
+
+prettifyFArg :: FArg a -> String
+prettifyFArg (FArg idn mType _) = prettifyId idn ++ maybe "" (\t -> " : " ++ prettifyType t) mType
 
 prettifyRetType :: RetType a -> String
 prettifyRetType (RetTypeType tp _) = prettifyType tp
 prettifyRetType (Void _)           = "Void"
 
+prettifyFunLines :: [FunLine a] -> Int -> String
+prettifyFunLines [] _ = ""
+prettifyFunLines (funLine:funLines) ind = prettifyFunLine funLine ind ++ "\n" ++ prettifyFunLines funLines ind
+
+prettifyFunLine :: FunLine a -> Int -> String
+prettifyFunLine (FunLineVarDecl varDecl _) ind = indent ind ++ prettifyVarDecl varDecl
+prettifyFunLine (FunLineStmt stmt _) ind       = indent ind ++ prettifyStmt stmt ind
+
+prettifyVarDecl :: VarDecl a -> String
+prettifyVarDecl (VarDeclVar idn fExp _)    = "var " ++ prettifyId idn ++ " = " ++ prettifyFExp fExp ++ ";"
+prettifyVarDecl (VarDeclType t idn fExp _) = prettifyType t ++ " " ++ prettifyId idn ++ " = " ++ prettifyFExp fExp ++ ";"
+
 prettifyType :: Type a -> String
 prettifyType (TypeBasicType basicType _) = prettifyBasicType basicType
 prettifyType (List tp _)                 = "[" ++ prettifyType tp ++ "]"
-prettifyType (TypeId idn _)              = prettifyId idn
+prettifyType (TypeVar idn _)             = prettifyId idn
 
 prettifyBasicType :: BasicType a -> String
 prettifyBasicType (IntType _)  = "Int"
 prettifyBasicType (BoolType _) = "Bool"
 prettifyBasicType (CharType _) = "Char"
 
-prettifyFArgs :: FArgs a -> String
-prettifyFArgs (FArgs mFArgs idn mType _) = case (mFArgs, mType) of
-    (Nothing, Nothing)    -> prettifyId idn
-    (Nothing, Just tp)    -> prettifyId idn ++ " : " ++ prettifyType tp
-    (Just fArgs, Nothing) -> prettifyFArgs fArgs ++ ", " ++ prettifyId idn
-    (Just fArgs, Just tp) -> prettifyFArgs fArgs ++ ", " ++ prettifyId idn ++ " : " ++ prettifyType tp
+prettifyStmt :: Stmt a -> Int -> String
+prettifyStmt (If fExp funLines mFunLines _) ind = "if (" ++ prettifyFExp fExp ++ ") {\n" ++ prettifyFunLines funLines (ind + 1) ++ indent ind ++ "}"
+    ++ maybe "" (\funLines' -> " else {\n" ++ prettifyFunLines funLines' (ind + 1) ++ indent ind ++ "}") mFunLines
+prettifyStmt (While fExp funLines _) ind = "while (" ++ prettifyFExp fExp ++ ") {\n" ++ prettifyFunLines funLines (ind + 1) ++ indent ind ++ "}"
+prettifyStmt (Assign idn mField fExp _) _ = prettifyId idn ++ maybe "" prettifyField mField ++ " = " ++ prettifyFExp fExp ++ ";"
+prettifyStmt (StmtFunCall funCall _) _ = prettifyFunCall funCall ++ ";"
+prettifyStmt (Return mFExp _) _ = "return" ++ maybe "" (\fExp -> " " ++ prettifyFExp fExp) mFExp ++ ";"
 
 indent :: Int -> String
 indent ind = concat $ replicate ind "    " -- 4 spaces
 
-prettifyStmts :: [Stmt a] -> Int -> String
-prettifyStmts (stmt:stmts) ind = indent ind ++ prettifyStmt stmt ind ++ "\n" ++ prettifyStmts stmts ind
-prettifyStmts _ _          = ""
-
-prettifyStmt :: Stmt a -> Int -> String
-prettifyStmt (If fExp stmts mStmts _) ind = "if (" ++ prettifyFExp fExp ++ ") {\n" ++ prettifyStmts stmts (ind + 1) ++ indent ind ++ "}" ++ case mStmts of
-    Nothing     -> ""
-    Just stmts' -> " else {\n" ++ prettifyStmts stmts' (ind + 1) ++ indent ind ++ "}"
-prettifyStmt (While fExp stmts _) ind = "while (" ++ prettifyFExp fExp ++ ") {\n" ++ prettifyStmts stmts (ind + 1) ++ indent ind ++ "}"
-prettifyStmt (Assign idn mField fExp _) _ = case mField of
-    Nothing    -> prettifyId idn ++ " = " ++ prettifyFExp fExp ++ ";"
-    Just field -> prettifyId idn  ++ prettifyField field ++ " = " ++ prettifyFExp fExp ++ ";"
-prettifyStmt (StmtFunCall funCall _) _ = prettifyFunCall funCall ++ ";"
-prettifyStmt (Return mFExp _) _ = case mFExp of
-    Nothing   -> "return;"
-    Just fExp -> "return " ++ prettifyFExp fExp ++ ";"
-
 prettifyFExp :: FExp a -> String
-prettifyFExp (FExp expr mField _) = case mField of
-    Nothing    -> prettifyExp expr
-    Just field -> prettifyExp expr ++ prettifyField field
+prettifyFExp (FExp expr mField _) = prettifyExp expr ++ maybe "" prettifyField mField
 
 prettifyExp :: Exp a -> String
 prettifyExp (ExpId idn _)          = prettifyId idn
@@ -99,26 +83,17 @@ prettifyExp (Neg fExp _)           = "-" ++ prettifyFExp fExp
 prettifyExp (Pos fExp _)           = "+" ++ prettifyFExp fExp
 prettifyExp (IntLit int _)         = show int
 prettifyExp (CharLit char _)       = show char
-prettifyExp (ExpFalse _)           = "False"
-prettifyExp (ExpTrue _)            = "True"
+prettifyExp (BoolLit bool _)       = show bool
 prettifyExp (Parenthesis fExp _)   = "(" ++ prettifyFExp fExp ++ ")"
 prettifyExp (ExpFunCall funCall _) = prettifyFunCall funCall
 prettifyExp (EmptyList _)          = "[]"
-prettifyExp (ExpError _)           = "EXP_ERROR"
 
 prettifyField :: Field a -> String
 prettifyField (Hd _) = ".hd"
 prettifyField (Tl _) = ".tl"
 
 prettifyFunCall :: FunCall a -> String
-prettifyFunCall (FunCall idn mActArgs _) = prettifyId idn ++ case mActArgs of
-    Nothing      -> "()"
-    Just actArgs -> "(" ++ prettifyActArgs actArgs ++ ")"
-
-prettifyActArgs :: ActArgs a -> String
-prettifyActArgs (ActArgs fExp mActArgs _) = prettifyFExp fExp ++ case mActArgs of
-    Nothing      -> ""
-    Just actArgs -> ", " ++ prettifyActArgs actArgs
+prettifyFunCall (FunCall idn fExps _) = prettifyId idn ++ "(" ++ intercalate ", " (map prettifyFExp fExps) ++ ")"
 
 prettifyId :: Id a -> String
 prettifyId (Id idn _) = idn

@@ -1,0 +1,8 @@
+foo () {
+    var baz = 1;
+    if (True) {
+        var bar = True;
+        return bar;
+    }
+    return bar;
+}

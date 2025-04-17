@@ -1,5 +1,5 @@
 {-# LANGUAGE DeriveFoldable #-}
-module Parser.AST where
+module Datastructures.AST where
 
 import Data.Maybe
 import Data.Monoid
@@ -13,12 +13,10 @@ data Decl a
     | DeclFunDecl (FunDecl a) a
     deriving (Eq, Foldable, Show)
 
-data VarDecl a
-    = VarDeclVar (Id a) (FExp a) a
-    | VarDeclType (Type a) (Id a) (FExp a) a
+data FunDecl a = FunDecl (Id a) [FArg a] (Maybe (RetType a)) [FunLine a] a
     deriving (Eq, Foldable, Show)
 
-data FunDecl a = FunDecl (Id a) (Maybe (FArgs a)) (Maybe (RetType a)) [VarDecl a] [Stmt a] a
+data FArg a = FArg (Id a) (Maybe (Type a)) a
     deriving (Eq, Foldable, Show)
 
 data RetType a
@@ -26,27 +24,34 @@ data RetType a
     | Void a
     deriving (Eq, Foldable, Show)
 
+data FunLine a
+    = FunLineVarDecl (VarDecl a) a
+    | FunLineStmt (Stmt a) a
+    deriving (Eq, Foldable, Show)
+
+data Stmt a
+    = If (FExp a) [FunLine a] (Maybe [FunLine a]) a
+    | While (FExp a) [FunLine a] a
+    | Assign (Id a) (Maybe (Field a)) (FExp a) a
+    | StmtFunCall (FunCall a) a
+    | Return (Maybe (FExp a)) a
+    deriving (Eq, Foldable, Show)
+
+data VarDecl a
+    = VarDeclVar (Id a) (FExp a) a
+    | VarDeclType (Type a) (Id a) (FExp a) a
+    deriving (Eq, Foldable, Show)
+
 data Type a
     = TypeBasicType (BasicType a) a
     | List (Type a) a
-    | TypeId (Id a) a
+    | TypeVar (Id a) a
     deriving (Eq, Foldable, Show)
 
 data BasicType a
     = IntType a
     | BoolType a
     | CharType a
-    deriving (Eq, Foldable, Show)
-
-data FArgs a = FArgs (Maybe (FArgs a)) (Id a) (Maybe (Type a)) a
-    deriving (Eq, Foldable, Show)
-
-data Stmt a
-    = If (FExp a) [Stmt a] (Maybe [Stmt a]) a
-    | While (FExp a) [Stmt a] a
-    | Assign (Id a) (Maybe (Field a)) (FExp a) a
-    | StmtFunCall (FunCall a) a
-    | Return (Maybe (FExp a)) a
     deriving (Eq, Foldable, Show)
 
 data FExp a = FExp (Exp a) (Maybe (Field a)) a
@@ -73,12 +78,10 @@ data Exp a
     | Pos (FExp a) a
     | IntLit Int a
     | CharLit Char a
-    | ExpFalse a
-    | ExpTrue a
+    | BoolLit Bool a
     | Parenthesis (FExp a) a
     | ExpFunCall (FunCall a) a
     | EmptyList a
-    | ExpError a
     deriving (Eq, Foldable, Show)
 
 data Field a
@@ -86,15 +89,12 @@ data Field a
     | Tl a
     deriving (Eq, Foldable, Show)
 
-data FunCall a = FunCall (Id a) (Maybe (ActArgs a)) a
-    deriving (Eq, Foldable, Show)
-
-data ActArgs a = ActArgs (FExp a) (Maybe (ActArgs a)) a
+data FunCall a = FunCall (Id a) [FExp a] a
     deriving (Eq, Foldable, Show)
 
 data Id a = Id String a
     deriving (Eq, Foldable, Show)
 
--- | Unsafely extracts the the metainformation field of a node.
+-- | Unsafely extracts the metainformation of an AST node.
 info :: Foldable f => f a -> a
 info = fromJust . getLast . foldMap pure
