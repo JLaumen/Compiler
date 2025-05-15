@@ -1,0 +1,13 @@
+main() {
+    var x = 1000000000000000000;
+    print(x);
+    var pi = 0;
+    var i = 1;
+    while(i <= x/10000000) {
+        pi = pi + x/i;
+        pi = pi - x/(i+2);
+        i = i + 4;
+    }
+    print(4*pi);
+    return 0;
+}

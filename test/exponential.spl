@@ -1,0 +1,7 @@
+test(a, b, c) {
+    return a;
+}
+
+main() {
+    return 0;
+}

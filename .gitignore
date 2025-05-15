@@ -9,3 +9,7 @@ bin/
 src/Lexer.hs
 src/Parser.hs
 src/Parser.info
+
+# Compiled files
+*.ll
+*.out

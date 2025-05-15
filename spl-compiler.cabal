@@ -62,6 +62,11 @@ executable spl-compiler
 
     -- Modules included in this executable, other than Main.
     other-modules:
+        CodeGenerator,
+        CodeGenerator.CodeGen,
+        CodeGenerator.InitCodeGen,
+        CodeGenerator.PolyUnfolder,
+        CodeGenerator.PreludeGen,
         Datastructures.AST,
         Datastructures.CompilerM,
         Datastructures.Datatypes,
@@ -83,7 +88,8 @@ executable spl-compiler
     build-depends:
         array,
         base,
-        containers
+        containers,
+        mtl
 
     build-tool-depends:
         alex:alex,

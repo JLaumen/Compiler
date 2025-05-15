@@ -13,7 +13,7 @@ data Type
     | TTypeVar String
     | TUndetermined Int
     | TNothing
-    deriving (Eq)
+    deriving (Eq, Ord)
 
 instance Show Type where
     show TInt                 = "Int"
