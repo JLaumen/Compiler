@@ -1,20 +1,20 @@
-{-# LANGUAGE ImportQualifiedPost, LambdaCase #-}
-module TypeChecker (typeCheck) where
-import Control.Monad
+{-# LANGUAGE LambdaCase #-}
+module TypeChecker (typeCheck,getType) where
+import           Control.Monad
 
-import Data.Graph                 qualified as G
-import Data.Map                   qualified as M
-import Data.Maybe
+import qualified Data.Graph                 as G
+import qualified Data.Map                   as M
+import           Data.Maybe
 
-import Datastructures.AST         as A
-import Datastructures.CompilerM
-import Datastructures.Datatypes
-import Datastructures.Environment as E
+import           Datastructures.AST         as A
+import           Datastructures.CompilerM
+import           Datastructures.Datatypes
+import           Datastructures.Environment as E
 
-import Prelude                    hiding (exp)
+import           Prelude                    hiding (exp)
 
-import TypeChecker.Substitution
-import TypeChecker.Unification
+import           TypeChecker.Substitution
+import           TypeChecker.Unification
 
 typeCheck :: SPL Range -> CompilerM (SPL (Range, E.Type), Environment, [Substitution])
 typeCheck (SPL decls) = do
@@ -100,7 +100,7 @@ getCallsFromFExp (FExp exp (Just _) _) = getCallsFromExp exp
 
 -- | Get all function calls within an expression.
 getCallsFromExp :: Exp a -> [String]
-getCallsFromExp (ExpId _ _) = []
+getCallsFromExp (ExpId (Id name _) _) = [name]
 getCallsFromExp (Add exp1 exp2 _) = getCallsFromFExp exp1 ++ getCallsFromFExp exp2
 getCallsFromExp (Sub exp1 exp2 _) = getCallsFromFExp exp1 ++ getCallsFromFExp exp2
 getCallsFromExp (Mul exp1 exp2 _) = getCallsFromFExp exp1 ++ getCallsFromFExp exp2

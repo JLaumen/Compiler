@@ -11,3 +11,11 @@ isOdd(n) {
     }
     return isEven(n - 1);
 }
+
+main() {
+    print(isEven(100));
+    print(isOdd(100));
+    print(isEven(37));
+    print(isOdd(37));
+    return 0;
+}

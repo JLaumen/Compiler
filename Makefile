@@ -15,6 +15,9 @@ clean:
 	rm -f src/Lexer.hs
 	rm -f src/Parser.hs
 	rm -f src/Parser.info
+	rm -f test/*.ll
+	rm -f test/*/*.ll
+	rm -f ./*.out
 
 .PHONY: format
 format:

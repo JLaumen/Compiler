@@ -1,0 +1,6 @@
+make build
+bin/spl-compiler "$1.spl"
+echo -e "\033[1m\033[34mInfo\033[37m: Compiling LLVM to Executable\033[0m"
+clang -O2 "$1.ll"
+echo -e "\033[1m\033[34mInfo\033[37m: Running Executable\033[0m"
+./a.out

@@ -1,0 +1,16 @@
+length(l) {
+    var len = 0;
+    while (!isEmpty(l)) {
+        len = len + 1;
+        l = l.tl;
+    }
+    return len;
+}
+
+main() {
+    print((((42:[]):[]).hd).hd);
+    var x = 37:[];
+    x.tl = x;
+    //print(length(x));
+    return 0;
+}

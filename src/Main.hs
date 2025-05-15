@@ -1,25 +1,26 @@
-{-# LANGUAGE ImportQualifiedPost #-}
 module Main where
 
-import Datastructures.CompilerM
-import Datastructures.Datatypes
+import           CodeGenerator
 
-import Parser
-import Parser.Lexer
-import Parser.PrettyPrinter      qualified as PPP
+import           Datastructures.CompilerM
+import           Datastructures.Datatypes
 
-import Prelude                   hiding (lex)
+import           Parser
+import           Parser.Lexer
+import qualified Parser.PrettyPrinter      as PPP
 
-import System.Environment
+import           Prelude                   hiding (lex)
 
-import TypeChecker
-import TypeChecker.PrettyPrinter qualified as TPP
+import           System.Environment
+
+import           TypeChecker
+import qualified TypeChecker.PrettyPrinter as TPP
 
 main :: IO ()
 main = do
     args <- getArgs
     case args of
-        (filePath:_) -> runTypeChecker filePath
+        (filePath:_) -> runCompiler filePath
         []           -> putStrLn "Please provide a file path as an argument."
 
 runLexer :: FilePath -> IO ()
@@ -89,6 +90,40 @@ runTypeChecker filePath = do
                     print ""
                     reportErrors filePath content errs
                     TPP.prettyPrint typedTree
+                    let code = generate typedTree
+                    putStrLn code
+                    -- Write the code to a file
+                    -- remove the ".spl" extension and add ".ll"
+                    let pathPref = takeWhile (/= '.') filePath
+                    let outputFilePath = pathPref ++ ".ll"
+                    writeFile outputFilePath code
+                CompilerM Nothing errs -> do
+                    reportErrors filePath content errs
+                    putStrLn "There were some unrecoverable errors, no type tree could be generated!"
+        CompilerM Nothing errs -> do
+            reportErrors filePath content errs
+            putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"
+
+runCompiler :: FilePath -> IO ()
+runCompiler filePath = do
+    content <- readFile filePath
+    putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Starting Compiler\ESC[0m"
+    putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Running Parser\ESC[0m"
+    let ast = parse content
+    case ast of
+        CompilerM (Just tree) parseErrs -> do
+            if null parseErrs then putStrLn "No errors during parsing" else reportErrors filePath content parseErrs
+            putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Running Type Checker\ESC[0m"
+            let typeCheckedAST = typeCheck tree
+            case typeCheckedAST of
+                CompilerM (Just (typedTree, _, _)) errs -> do
+                    if null errs then putStrLn "No errors during type checking" else reportErrors filePath content parseErrs
+                    putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Generating LLVM Code\ESC[0m"
+                    let code = generate typedTree
+                    let pathPref = takeWhile (/= '.') filePath
+                    let outputFilePath = pathPref ++ ".ll"
+                    writeFile outputFilePath code
+                    putStrLn "Code compiled successfully!"
                 CompilerM Nothing errs -> do
                     reportErrors filePath content errs
                     putStrLn "There were some unrecoverable errors, no type tree could be generated!"
