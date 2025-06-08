@@ -46,6 +46,7 @@ data Type a
     = TypeBasicType (BasicType a) a
     | List (Type a) a
     | TypeVar (Id a) a
+    | TypeFun [Type a] (Type a) a
     deriving (Eq, Foldable, Show)
 
 data BasicType a

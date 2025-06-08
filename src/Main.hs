@@ -1,20 +1,22 @@
 module Main where
 
 import           CodeGenerator
+import           CodeGenerator.PolyUnfolder
 
 import           Datastructures.CompilerM
 import           Datastructures.Datatypes
 
 import           Parser
 import           Parser.Lexer
-import qualified Parser.PrettyPrinter      as PPP
+import qualified Parser.PrettyPrinter       as PPP
 
-import           Prelude                   hiding (lex)
+import           Prelude                    hiding (lex)
 
 import           System.Environment
 
 import           TypeChecker
-import qualified TypeChecker.PrettyPrinter as TPP
+import qualified TypeChecker.PrettyPrinter  as TPP
+import           TypeChecker.TypeCheckM
 
 main :: IO ()
 main = do
@@ -32,14 +34,14 @@ runLexer filePath = do
 runParser :: FilePath -> IO ()
 runParser filePath = do
     content <- readFile filePath
-    let ast = parse content
-    case ast of
-        CompilerM (Just tree) errs -> do
+    let (mTree, errs) = runCompilerM (parse content)
+    case mTree of
+        Just tree -> do
             print tree
             putStrLn "\n\ESC[01mPrettified tree:\ESC[0m"
             PPP.prettyPrint tree
             reportErrors filePath content errs
-        CompilerM Nothing errs -> do
+        Nothing -> do
             reportErrors filePath content errs
             putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"
 
@@ -76,32 +78,25 @@ reportError filePath content (Range (Position line column1) (Position _ column2)
 runTypeChecker :: FilePath -> IO ()
 runTypeChecker filePath = do
     content <- readFile filePath
-    let ast = parse content
-    case ast of
-        CompilerM (Just tree) _ -> do
-            let typeCheckedAST = typeCheck tree
-            print typeCheckedAST
-            case typeCheckedAST of
-                CompilerM (Just (typedTree, env, subs)) errs -> do
-                    print ""
-                    print env
+    let (mTree, parseErrs) = runCompilerM (parse content)
+    case mTree of
+        Just tree -> do
+            reportErrors filePath content parseErrs
+            let (mTypeCheckedAST, errs) = runTypeCheckM (typeCheck tree)
+            case mTypeCheckedAST of
+                Nothing -> do
+                    reportErrors filePath content errs
+                    putStrLn "There were some unrecoverable errors, no type tree could be generated!"
+                Just (typedTree, subs, instances) -> do
                     print ""
                     print subs
                     print ""
+                    print instances
+                    print ""
                     reportErrors filePath content errs
-                    TPP.prettyPrint typedTree
-                    let code = generate typedTree
-                    putStrLn code
-                    -- Write the code to a file
-                    -- remove the ".spl" extension and add ".ll"
-                    let pathPref = takeWhile (/= '.') filePath
-                    let outputFilePath = pathPref ++ ".ll"
-                    writeFile outputFilePath code
-                CompilerM Nothing errs -> do
-                    reportErrors filePath content errs
-                    putStrLn "There were some unrecoverable errors, no type tree could be generated!"
-        CompilerM Nothing errs -> do
-            reportErrors filePath content errs
+                    TPP.prettyPrint (unfoldPoly typedTree instances)
+        Nothing -> do
+            reportErrors filePath content parseErrs
             putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"
 
 runCompiler :: FilePath -> IO ()
@@ -109,24 +104,24 @@ runCompiler filePath = do
     content <- readFile filePath
     putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Starting Compiler\ESC[0m"
     putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Running Parser\ESC[0m"
-    let ast = parse content
-    case ast of
-        CompilerM (Just tree) parseErrs -> do
+    let (mTree, parseErrs) = runCompilerM (parse content)
+    case mTree of
+        Just tree -> do
             if null parseErrs then putStrLn "No errors during parsing" else reportErrors filePath content parseErrs
             putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Running Type Checker\ESC[0m"
-            let typeCheckedAST = typeCheck tree
-            case typeCheckedAST of
-                CompilerM (Just (typedTree, _, _)) errs -> do
-                    if null errs then putStrLn "No errors during type checking" else reportErrors filePath content parseErrs
+            let (mTypeCheckedAST, errs) = runTypeCheckM (typeCheck tree)
+            case mTypeCheckedAST of
+                Just (typedTree, _, instances) -> do
+                    if null errs then putStrLn "No errors during type checking" else reportErrors filePath content errs
                     putStrLn "\ESC[1m\ESC[34mInfo\ESC[37m: Generating LLVM Code\ESC[0m"
-                    let code = generate typedTree
+                    let code = generate typedTree instances
                     let pathPref = takeWhile (/= '.') filePath
                     let outputFilePath = pathPref ++ ".ll"
                     writeFile outputFilePath code
                     putStrLn "Code compiled successfully!"
-                CompilerM Nothing errs -> do
+                Nothing -> do
                     reportErrors filePath content errs
                     putStrLn "There were some unrecoverable errors, no type tree could be generated!"
-        CompilerM Nothing errs -> do
-            reportErrors filePath content errs
+        Nothing -> do
+            reportErrors filePath content parseErrs
             putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"

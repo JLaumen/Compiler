@@ -1,27 +1,29 @@
 module CodeGenerator where
 
-import CodeGenerator.CodeGen
-import CodeGenerator.InitCodeGen
-import CodeGenerator.PolyUnfolder
-import CodeGenerator.PreludeGen
+import           CodeGenerator.CodeGen
+import           CodeGenerator.InitCodeGen
+import           CodeGenerator.PolyUnfolder
+import           CodeGenerator.PreludeGen
 
-import Control.Monad              (when)
-import Control.Monad.State
+import           Control.Monad              (when)
+import           Control.Monad.State
 
-import Data.Char                  (ord)
-import Data.List                  (intercalate)
+import           Data.Char                  (ord)
+import           Data.List                  (intercalate)
+import qualified Data.Map                   as M
+import           Data.Maybe                 (fromJust)
 
-import Datastructures.AST
-import Datastructures.Datatypes
-import Datastructures.Environment as E hiding (newScope)
+import           Datastructures.AST
+import           Datastructures.Datatypes
 
-import Prelude                    hiding (exp, lookup)
+import           Prelude                    hiding (exp, lookup)
 
-import TypeChecker                (getType)
+import           TypeChecker                (getType)
+import           TypeChecker.TypeCheckM     as E (Type (..))
 
 -- | Generate LLVM IR code from typed AST
-generate :: SPL (Range, E.Type) -> String
-generate spl = evalState (generateCode (unfoldPoly spl)) initialState
+generate :: SPL (Range, E.Type) -> M.Map String [E.Type] -> String
+generate spl used = evalState (generateCode (unfoldPoly spl used)) initialState
 
 generateCode :: SPL (Range, E.Type) -> CodeGen String
 generateCode (SPL decls) = do
@@ -42,11 +44,12 @@ generateFunDecl :: FunDecl (Range, E.Type) -> CodeGen ()
 generateFunDecl (FunDecl (Id name (_, funType)) args _ funLines _) = do
     -- Scope the function arguments
     let name' = if name == "main" then name else name ++ "_" ++ getFunTypeStr funType
-    globalName <- getSymbol name'
+    mGlobalName <- getSymbol name'
+    let globalName = fromJust mGlobalName
     addInstruction $ "; Function declaration " ++ name
     let (argTypes, retType) = case funType of
-            TFunction a r -> (a, r)
-            _             -> error "Function type is somehow not a function"
+            E.TFunction a r -> (a, r)
+            _               -> error "Function type is somehow not a function"
     let retTypeStr = getSize retType
     let argTypesStr = map getSize argTypes
     let argNamesStr = map getArgName args
@@ -132,12 +135,14 @@ generateStmt (While cond block _) = do
 generateStmt (Assign (Id name _) Nothing exp _) = do
     reg <- generateFExp exp
     let sz = getSize (getType exp)
-    globalName <- getSymbol name
+    mGlobalName <- getSymbol name
+    let globalName = fromJust mGlobalName
     addInstruction $ tab ++ "store " ++ sz ++ " " ++ reg ++ ", " ++ sz ++ "* " ++ globalName
 generateStmt (Assign (Id name _) (Just (Hd _)) exp _) = do
     reg <- generateFExp exp
     regHead <- newReg
-    globalName <- getSymbol name
+    mGlobalName <- getSymbol name
+    let globalName = fromJust mGlobalName
     -- Load the list
     addInstruction $ tab ++ regHead ++ " = load %List*, %List** " ++ globalName
     -- Call the @get_head function to get the head pointer
@@ -151,7 +156,8 @@ generateStmt (Assign (Id name _) (Just (Tl _)) exp _) = do
     regNewTail <- generateFExp exp
     -- Load the list pointer
     regList <- newReg
-    globalName <- getSymbol name
+    mGlobalName <- getSymbol name
+    let globalName = fromJust mGlobalName
     addInstruction $ tab ++ regList ++ " = load %List*, %List** " ++ globalName
     -- Get the pointer to the tail field
     regTailPtr <- newReg
@@ -169,20 +175,39 @@ generateStmt (Return (Just exp) _) = do
 
 generateFunCall :: FunCall (Range, E.Type) -> CodeGen String
 generateFunCall (FunCall (Id name (_, funType)) args (_, t)) = do
-    let name' = if name == "main" then name else name ++ "_" ++ getFunTypeStr funType
-    globalName <- getSymbol name'
     regs <- mapM generateFExp args
     let argTypesStr = map (getSize . getType) args
     let argTup = zip argTypesStr regs
     let argStr = intercalate ", " (map (\(t', r) -> t' ++ " " ++ r) argTup)
     let retTypeStr = getSize t
-    if t == TVoid then do
-        addInstruction $ "    call " ++ retTypeStr ++ " " ++ globalName ++ "(" ++ argStr ++ ")"
-        return $ error "Cannot use return value of void function"
-    else do
-        reg <- newReg
-        addInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ globalName ++ "(" ++ argStr ++ ")"
-        return reg
+    mGlobalName <- getSymbol name
+    case mGlobalName of
+        Just globalName -> do
+            -- Indirect call via function pointer variable
+            funPtrReg <- newReg
+            let funPtrType = getSize funType
+            addInstruction $ tab ++ funPtrReg ++ " = load " ++ funPtrType ++ ", " ++ funPtrType ++ "* " ++ globalName
+            if t == TVoid then do
+                addInstruction $ "    call " ++ retTypeStr ++ " " ++ funPtrReg ++ "(" ++ argStr ++ ")"
+                return $ error "Cannot use return value of void function"
+            else do
+                reg <- newReg
+                addInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ funPtrReg ++ "(" ++ argStr ++ ")"
+                return reg
+        Nothing -> do
+            -- Direct call to function name
+            let name' = if name == "main" then name else name ++ "_" ++ getFunTypeStr funType
+            mGlobalName' <- getSymbol name'
+            let globalName' = case mGlobalName' of
+                    Just g  -> g
+                    Nothing -> error $ "Function " ++ name' ++ " not found in symbol table"
+            if t == TVoid then do
+                addInstruction $ "    call " ++ retTypeStr ++ " " ++ globalName' ++ "(" ++ argStr ++ ")"
+                return $ error "Cannot use return value of void function"
+            else do
+                reg <- newReg
+                addInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ globalName' ++ "(" ++ argStr ++ ")"
+                return reg
 
 generateFExp :: FExp (Range, E.Type) -> CodeGen String
 generateFExp (FExp exp Nothing _) = generateExp exp
@@ -208,9 +233,17 @@ generateExp :: Exp (Range, E.Type) -> CodeGen String
 generateExp (ExpId (Id name _) (_, t)) = do
     reg <- newReg
     let sz = getSize t
-    globalName <- getSymbol name
-    addInstruction $ tab ++ reg ++ " = load " ++ sz ++ ", " ++ sz ++ "* " ++ globalName
-    return reg
+    mGlobalName <- getSymbol name
+    case mGlobalName of
+        Just globalName -> do
+            -- Local variable or function pointer variable: load the value
+            addInstruction $ tab ++ reg ++ " = load " ++ sz ++ ", " ++ sz ++ "* " ++ globalName
+            return reg
+        Nothing -> do
+            -- Global function: assign the function pointer to the register
+            let funPtr = "@_" ++ name ++ "_" ++ getFunTypeStr t
+            addInstruction $ tab ++ reg ++ " = bitcast " ++ sz ++ " " ++ funPtr ++ " to " ++ sz
+            return reg
 generateExp (Add exp1 exp2 _) = do
     reg1 <- generateFExp exp1
     reg2 <- generateFExp exp2

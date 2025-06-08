@@ -1,11 +1,12 @@
 {-# LANGUAGE FlexibleInstances, InstanceSigs, RecordWildCards #-}
 module TypeChecker.Substitution where
 
-import Datastructures.AST         as A
+import Datastructures.AST       as A
 import Datastructures.Datatypes
-import Datastructures.Environment as E
 
-import Prelude                    hiding (exp)
+import Prelude                  hiding (exp)
+
+import TypeChecker.TypeCheckM   as E
 
 -- | Data type representing a substitution from the first type to the second type.
 data Substitution = Substitution E.Type E.Type
@@ -32,7 +33,11 @@ instance Substitutable (Range, E.Type) where
     substitute subs (r, t) = (r, substitute subs t)
 
 instance Substitutable Environment where
-    substitute subs Environment{..} = Environment (fmap (substitute subs) variables) (fmap (substitute subs) functions) (fmap (substitute subs) parent)
+    substitute subs Environment{..} = Environment
+        (fmap (substitute subs) identifiers)
+        (fmap (substitute subs) parent)
+        typeVarCounter
+        (fmap (map (substitute subs)) used)
 
 instance Substitutable a => Substitutable [a] where
     substitute subs = map (substitute subs)
@@ -91,6 +96,8 @@ instance Substitutable (A.Type (Range, E.Type)) where
         TypeBasicType (substitute subs basicType) (substitute subs a)
     substitute subs (List typ a) = List (substitute subs typ) (substitute subs a)
     substitute subs (TypeVar idn a) = TypeVar (substitute subs idn) (substitute subs a)
+    substitute subs (TypeFun fArgs retType a) =
+        TypeFun (substitute subs fArgs) (substitute subs retType) (substitute subs a)
 
 instance Substitutable (BasicType (Range, E.Type)) where
     substitute subs (IntType a)  = IntType (substitute subs a)

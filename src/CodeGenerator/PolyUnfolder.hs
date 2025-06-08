@@ -1,14 +1,15 @@
 module CodeGenerator.PolyUnfolder where
 
-import Control.Monad              (replicateM)
+import           Control.Monad            (replicateM)
 
-import Data.Set                   hiding (foldr, map)
+import qualified Data.Map                 as M
+import           Data.Set                 hiding (foldr, map)
 
-import Datastructures.AST
-import Datastructures.Datatypes
-import Datastructures.Environment as E
+import           Datastructures.AST
+import           Datastructures.Datatypes
 
-import TypeChecker.Substitution
+import           TypeChecker.Substitution
+import           TypeChecker.TypeCheckM   as E
 
 -- | Unfolds a polymorphic function by replacing its type variables with concrete types.
 -- Each type variable is replaced with each of the concrete types includign int, char, bool, and list.
@@ -18,8 +19,8 @@ import TypeChecker.Substitution
 -- (char -> int), (char -> char), (char -> bool), (char -> list),
 -- (bool -> int), (bool -> char), (bool -> bool), (bool -> list),
 -- (list -> int), (list -> char), (list -> bool), (list -> list)
-unfoldPoly :: SPL (Range, E.Type) -> SPL (Range, E.Type)
-unfoldPoly (SPL decls) = SPL (concatMap unfoldDecl decls)
+unfoldPoly :: SPL (Range, E.Type) -> M.Map String [E.Type] -> SPL (Range, E.Type)
+unfoldPoly (SPL decls) _ = SPL (concatMap unfoldDecl decls)
 
 unfoldDecl :: Decl (Range, E.Type) -> [Decl (Range, E.Type)]
 unfoldDecl (DeclFunDecl f@(FunDecl {}) i) = do
@@ -42,11 +43,10 @@ getSubs ts = do
     let tvs = toList ts
     map (zipWith Substitution tvs) (replicateM (length tvs) concreteTypes)
 
-
 getTypeVars :: E.Type -> Set E.Type
 getTypeVars t@(E.TTypeVar _) = singleton t
 getTypeVars (E.TList t) = getTypeVars t
-getTypeVars (E.TFunction args _) = do
+getTypeVars (E.TFunction args retType) = do
     let argTypes = map getTypeVars args
-    foldr union empty argTypes
+    foldr union (getTypeVars retType) argTypes
 getTypeVars _ = empty

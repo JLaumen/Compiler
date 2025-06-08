@@ -42,6 +42,7 @@ prettifyType :: Type a -> String
 prettifyType (TypeBasicType basicType _) = prettifyBasicType basicType
 prettifyType (List tp _)                 = "[" ++ prettifyType tp ++ "]"
 prettifyType (TypeVar idn _)             = prettifyId idn
+prettifyType (TypeFun funArgs retType _) = "(" ++ intercalate ", " (map prettifyType funArgs) ++ ") -> " ++ prettifyType retType
 
 prettifyBasicType :: BasicType a -> String
 prettifyBasicType (IntType _)  = "Int"

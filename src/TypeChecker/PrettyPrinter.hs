@@ -1,10 +1,11 @@
 module TypeChecker.PrettyPrinter (prettyPrint) where
 
-import Data.List                  (intercalate)
+import Data.List                (intercalate)
 
-import Datastructures.AST         as A
+import Datastructures.AST       as A
 import Datastructures.Datatypes
-import Datastructures.Environment as E
+
+import TypeChecker.TypeCheckM   as E
 
 showType :: E.Type -> String
 showType TNothing = ""
@@ -26,7 +27,7 @@ prettifyFunDecl (FunDecl idn fArgs mRetType funLines _) = prettifyId idn ++ "(" 
     ++ maybe "" (\retType -> " : " ++ prettifyRetType retType) mRetType ++ " {\n" ++ prettifyFunLines funLines 1 ++ "}"
 
 prettifyFArg :: FArg (Range, E.Type) -> String
-prettifyFArg (FArg idn mType _) = prettifyId idn ++ maybe "" (\t -> " : " ++ prettifyType t) mType
+prettifyFArg (FArg idn mType (_, tp)) = prettifyId idn ++ maybe "" (\t -> " : " ++ prettifyType t) mType ++ showType tp
 
 prettifyRetType :: RetType (Range, E.Type) -> String
 prettifyRetType (RetTypeType tp _) = prettifyType tp
@@ -48,6 +49,7 @@ prettifyType :: A.Type (Range, E.Type) -> String
 prettifyType (TypeBasicType basicType (_, t)) = prettifyBasicType basicType ++ showType t
 prettifyType (List tp (_, t))                 = "[" ++ prettifyType tp ++ "]" ++ showType t
 prettifyType (TypeVar idn (_, t))             = prettifyId idn ++ showType t
+prettifyType (TypeFun fArgs retType (_, t))   = "(" ++ intercalate ", " (map prettifyType fArgs) ++ ") -> " ++ prettifyType retType ++ showType t
 
 prettifyBasicType :: BasicType (Range, E.Type) -> String
 prettifyBasicType (IntType _)  = "Int"
