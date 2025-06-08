@@ -1,0 +1,23 @@
+map(f : (a) -> b, l : [a]) {
+    if (isEmpty(l)) {
+        return [];
+    }
+    return (f(l.hd) : map(f, l.tl));
+}
+
+double(x) {
+    return 2 * x;
+}
+
+id(x) {
+    return x;
+}
+
+main() {
+    var l = 1 : 2 : 3 : [];
+    l = map(id, l);
+    print(l.hd);
+    print((l.tl).hd);
+    print(l);
+    return;
+}

@@ -70,7 +70,6 @@ executable spl-compiler
         Datastructures.AST,
         Datastructures.CompilerM,
         Datastructures.Datatypes,
-        Datastructures.Environment,
         Parser,
         Parser.Lexer,
         Parser.ParseM,
@@ -79,6 +78,7 @@ executable spl-compiler
         TypeChecker,
         TypeChecker.PrettyPrinter,
         TypeChecker.Substitution,
+        TypeChecker.TypeCheckM,
         TypeChecker.Unification
 
     -- LANGUAGE extensions used by modules in this package.
@@ -89,7 +89,9 @@ executable spl-compiler
         array,
         base,
         containers,
-        mtl
+        dlist,
+        mtl,
+        transformers
 
     build-tool-depends:
         alex:alex,

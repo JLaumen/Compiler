@@ -17,8 +17,6 @@ returnParseM a _ _ = return a
 -- We have to return a `ParseM b`, which means that it is a function from
 -- a string and a position to a `CompilerM b`.
 -- We use the `>>=` of the `CompilerM` monad to get this.
--- I should have documented this when I wrote the code,
--- because I have no idea what is going on now, but it works.
 thenParseM :: ParseM a -> (a -> ParseM b) -> ParseM b
 a `thenParseM` f = \s p -> a s p >>= (\x -> f x s p)
 

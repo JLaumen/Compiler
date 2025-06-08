@@ -2,28 +2,30 @@ module CodeGenerator.InitCodeGen where
 
 import CodeGenerator.CodeGen
 
-import Data.Char                  (ord)
-import Data.List                  (intercalate)
+import Data.Char                (ord)
+import Data.List                (intercalate)
+import Data.Maybe               (fromJust)
 
 import Datastructures.AST
 import Datastructures.Datatypes
-import Datastructures.Environment as E
 
-import Prelude                    hiding (exp)
+import Prelude                  hiding (exp)
 
-import TypeChecker                (getType)
+import TypeChecker              (getType)
+import TypeChecker.TypeCheckM   as E
 
 tab :: String
 tab = "    "
 
 getSize :: E.Type -> String
 getSize t = case t of
-    TInt    -> "i64"
-    TBool   -> "i1"
-    TChar   -> "i8"
-    TVoid   -> "void"
-    TList _ -> "%List*"
-    _       -> "UNSUPPORTED"
+    TInt               -> "i64"
+    TBool              -> "i1"
+    TChar              -> "i8"
+    TVoid              -> "void"
+    TList _            -> "%List*"
+    TFunction args ret -> getSize ret ++ " (" ++ intercalate ", " (map getSize args) ++ ")*"
+    _                  -> "UNSUPPORTED"
 
 getBits :: E.Type -> String
 getBits TInt      = "64"
@@ -47,20 +49,22 @@ addGlobalToSymbolTable (DeclFunDecl (FunDecl (Id name (_, t)) _ _ _ _) _) = do
     addSymbol (if name == "main" then name else name ++ "_" ++ getFunTypeStr t) globalName
 
 getFunTypeStr :: E.Type -> String
-getFunTypeStr (TFunction args _) = concatMap getFunTypeStr args
-getFunTypeStr (TList t)          = "list" ++ getFunTypeStr t
-getFunTypeStr TInt               = "int_"
-getFunTypeStr TBool              = "bool_"
-getFunTypeStr TChar              = "char_"
-getFunTypeStr TNothing           = "_"
-getFunTypeStr _                  = error "getFunTypeStr: Unsupported type"
+getFunTypeStr (TFunction args ret) = concatMap getFunTypeStr args ++ getFunTypeStr ret
+getFunTypeStr (TList t)            = "list" ++ getFunTypeStr t
+getFunTypeStr TInt                 = "int_"
+getFunTypeStr TBool                = "bool_"
+getFunTypeStr TChar                = "char_"
+getFunTypeStr TNothing             = "_"
+getFunTypeStr TVoid                = "void_"
+getFunTypeStr _                    = error "getFunTypeStr: Unsupported type"
 
 generateGlobalVarDecl :: VarDecl (Range, E.Type) -> CodeGen ()
 -- The type is already determined in the type checker, so we can throw away the type in the source code
 generateGlobalVarDecl (VarDeclType _ name exp i) = generateGlobalVarDecl (VarDeclVar name exp i)
 generateGlobalVarDecl (VarDeclVar (Id name _) (FExp exp Nothing _) (_, t)) = do
     addInstruction $ "; Global variable declaration " ++ name
-    globalName <- getSymbol name
+    mGlobalName <- getSymbol name
+    let globalName = fromJust mGlobalName
     let sz = getSize t
     case exp of
         IntLit value _  -> do
@@ -100,7 +104,8 @@ generateInitFExp (FExp exp (Just (Tl _)) _) = do
 generateInitExp :: Exp (Range, E.Type) -> CodeGen String
 generateInitExp (ExpId (Id name _) (_, t)) = do
     reg <- newReg
-    globalName <- getSymbol name
+    mGlobalName <- getSymbol name
+    let globalName = fromJust mGlobalName
     let sz = getSize t
     addInitInstruction $ reg ++ " = load " ++ sz ++ ", " ++ sz ++ "* " ++ globalName
     return reg
@@ -241,17 +246,36 @@ generateInitExp (EmptyList _) = do
 
 generateInitFunCall :: FunCall (Range, E.Type) -> CodeGen String
 generateInitFunCall (FunCall (Id name (_, funType)) args (_, t)) = do
-    let name' = if name == "main" then name else name ++ "_" ++ getFunTypeStr funType
-    globalName <- getSymbol name'
     regs <- mapM generateInitFExp args
     let argTypesStr = map (getSize . getType) args
     let argTup = zip argTypesStr regs
     let argStr = intercalate ", " (map (\(t', r) -> t' ++ " " ++ r) argTup)
     let retTypeStr = getSize t
-    if t == TVoid then do
-        addInitInstruction $ "    call " ++ retTypeStr ++ " " ++ globalName ++ "(" ++ argStr ++ ")"
-        return $ error "Cannot use return value of void function"
-    else do
-        reg <- newReg
-        addInitInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ globalName ++ "(" ++ argStr ++ ")"
-        return reg
+    mGlobalName <- getSymbol name
+    case mGlobalName of
+        Just globalName -> do
+            -- Indirect call via function pointer variable
+            funPtrReg <- newReg
+            let funPtrType = getSize funType
+            addInitInstruction $ tab ++ funPtrReg ++ " = load " ++ funPtrType ++ ", " ++ funPtrType ++ "* " ++ globalName
+            if t == TVoid then do
+                addInitInstruction $ "    call " ++ retTypeStr ++ " " ++ funPtrReg ++ "(" ++ argStr ++ ")"
+                return $ error "Cannot use return value of void function"
+            else do
+                reg <- newReg
+                addInitInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ funPtrReg ++ "(" ++ argStr ++ ")"
+                return reg
+        Nothing -> do
+            -- Direct call to function name
+            let name' = if name == "main" then name else name ++ "_" ++ getFunTypeStr funType
+            mGlobalName' <- getSymbol name'
+            let globalName' = case mGlobalName' of
+                    Just gName -> gName
+                    Nothing    -> error $ "Function " ++ name' ++ " not found in symbol table"
+            if t == TVoid then do
+                addInitInstruction $ "    call " ++ retTypeStr ++ " " ++ globalName' ++ "(" ++ argStr ++ ")"
+                return $ error "Cannot use return value of void function"
+            else do
+                reg <- newReg
+                addInitInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ globalName' ++ "(" ++ argStr ++ ")"
+                return reg

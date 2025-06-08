@@ -55,6 +55,7 @@ $white+ ;
 -- Operators
 -- The 2-character operators should come before the
 -- 1-character operators because of overlapping regexes.
+"->" { \_ _ -> TokenArrow    }
 "==" { \_ _ -> TokenEqEq     }
 "<=" { \_ _ -> TokenLangleEq }
 ">=" { \_ _ -> TokenRangleEq }
@@ -118,9 +119,9 @@ lexer cont s p = go (mkAPos p, '\n', [], s)
             AlexEOF -> cont (RangedToken TokenEOF (mkRange pos 0)) str (mkPos pos)
             AlexSkip inp' _ -> go inp'
             AlexToken inp'@(p', _, _, s') len act -> case act pos (take len str) of
-                TokenUnclosed -> addErrors (go inp') [(mkRange pos len, "Unclosed comment", Lexer, Warning, Nothing)]
-                TokenUnopened -> addErrors (go inp') [(mkRange pos len, "Unopened comment", Lexer, Warning, Nothing)]
-                TokenError    -> addErrors (go inp') [(mkRange pos len, "Invalid character \"" ++ take len str ++ "\"", Lexer, Error, Nothing)]
+                TokenUnclosed -> warn (mkRange pos len, "Unclosed comment", Lexer, Warning, Nothing) >> go inp'
+                TokenUnopened -> warn (mkRange pos len, "Unopened comment", Lexer, Warning, Nothing) >> go inp'
+                TokenError    -> warn (mkRange pos len, "Invalid character \"" ++ take len str ++ "\"", Lexer, Error, Nothing) >> go inp'
                 token         -> cont (RangedToken token (mkRange pos len)) s' (mkPos p')
             -- This case should never come up, because we match any character with the last rule.
             AlexError err -> error $ show err

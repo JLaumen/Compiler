@@ -22,15 +22,15 @@ data CodeGenState = CodeGenState
 
 type CodeGen = State CodeGenState
 
-lookupSymbol :: String -> SymbolTable -> String
+lookupSymbol :: String -> SymbolTable -> Maybe String
 lookupSymbol name (SymbolTable smbs parent) =
     case lookup name smbs of
-        Just value -> value
+        Just value -> Just value
         Nothing -> case parent of
             Just parentTable -> lookupSymbol name parentTable
-            Nothing          -> error $ "Symbol " ++ name ++ " not found"
+            Nothing          -> Nothing
 
-getSymbol :: String -> CodeGen String
+getSymbol :: String -> CodeGen (Maybe String)
 getSymbol name = do
     st <- get
     let value = lookupSymbol name (symbolTable st)
@@ -83,17 +83,17 @@ closeScope = do
 
 initialTable :: Map String String
 initialTable =
-    ( insert "isEmpty_listint_" "@isEmpty_list"
-    . insert "isEmpty_listchar_" "@isEmpty_list"
-    . insert "isEmpty_listbool_" "@isEmpty_list"
-    . insert "isEmpty_listlist_" "@isEmpty_list"
-    . insert "print_int_" "@print_int"
-    . insert "print_char_" "@print_char"
-    . insert "print_bool_" "@print_bool"
-    . insert "print_listint_" "@print_list"
-    . insert "print_listchar_" "@print_list"
-    . insert "print_listbool_" "@print_list"
-    . insert "print_listlist_" "@print_list"
+    ( insert "isEmpty_listint_bool_" "@isEmpty_list"
+    . insert "isEmpty_listchar_bool_" "@isEmpty_list"
+    . insert "isEmpty_listbool_bool_" "@isEmpty_list"
+    . insert "isEmpty_listlist_bool_" "@isEmpty_list"
+    . insert "print_int_void_" "@print_int"
+    . insert "print_char_void_" "@print_char"
+    . insert "print_bool_void_" "@print_bool"
+    . insert "print_listint_void_" "@print_list"
+    . insert "print_listchar_void_" "@print_list"
+    . insert "print_listbool_void_" "@print_list"
+    . insert "print_listlist_void_" "@print_list"
     ) empty
 
 -- | Initialize the code generator state

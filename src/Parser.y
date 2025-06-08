@@ -37,6 +37,7 @@ import Parser.SPLTokens
     intLit  { RangedToken (TokenIntLit  _) _ }
     true    { RangedToken TokenTrue      $$  }
     -- Operators
+    "->"    { RangedToken TokenArrow     $$  }
     "=="    { RangedToken TokenEqEq      $$  }
     "<="    { RangedToken TokenLangleEq  $$  }
     ">="    { RangedToken TokenRangleEq  $$  }
@@ -76,6 +77,7 @@ import Parser.SPLTokens
 %left     "+" "-"
 %left     "*" "/" "%"
 %left     POS NEG "!"
+%left     "->"
 
 %%
 
@@ -115,36 +117,41 @@ FunLine : VarDecl { FunLineVarDecl $1 (info $1) }
         | Stmt    { FunLineStmt $1 (info $1)    }
 
 
-Stmt : if "(" FExp ")" "{" FunLines "}"                       { If $3 (reverse $6) Nothing ($1 <-> $7)     }
+Stmt : if "(" FExp ")" "{" FunLines "}"                       { If $3 (reverse $6) Nothing ($1 <-> $7)               }
      | if "(" FExp ")" "{" FunLines "}" else "{" FunLines "}" { If $3 (reverse $6) (Just (reverse $10)) ($1 <-> $11) }
-     | while "(" FExp ")" "{" FunLines "}"                    { While $3 (reverse $6) ($1 <-> $7)          }
+     | while "(" FExp ")" "{" FunLines "}"                    { While $3 (reverse $6) ($1 <-> $7)                    }
 
-     | Id "=" FExp ";"   { Assign $1 Nothing $3 (info $1 <-> $4)                                                                                                               }
-     | Id "=" FExp error { %^ \tk s _ -> CompilerM (Just $ Assign $1 Nothing $3 (cRange $1 $3)) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
+     | Id "=" FExp ";"   { Assign $1 Nothing $3 (info $1 <-> $4)                                                                                                             }
+     | Id "=" FExp error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (Assign $1 Nothing $3 (cRange $1 $3)) }
 
-     | Id Field "=" FExp ";"   { Assign $1 (Just $2) $4 (info $1 <-> $5)                                                                                                               }
-     | Id Field "=" FExp error { %^ \tk s _ -> CompilerM (Just $ Assign $1 (Just $2) $4 (cRange $1 $4)) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
+     | Id Field "=" FExp ";"   { Assign $1 (Just $2) $4 (info $1 <-> $5)                                                                                                             }
+     | Id Field "=" FExp error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (Assign $1 (Just $2) $4 (cRange $1 $4)) }
 
-     | FunCall ";"   { StmtFunCall $1 (info $1 <-> $2)                                                                                                          }
-     | FunCall error { %^ \tk s _ -> CompilerM (Just $ StmtFunCall $1 (info $1)) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
+     | FunCall ";"   { StmtFunCall $1 (info $1 <-> $2)                                                                                                        }
+     | FunCall error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (StmtFunCall $1 (info $1)) }
 
-     | return ";"   { Return Nothing ($1 <-> $2)                                                                                                        }
-     | return error { %^ \tk s _ -> CompilerM (Just $ Return Nothing $1) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
+     | return ";"   { Return Nothing ($1 <-> $2)                                                                                                      }
+     | return error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (Return Nothing $1) }
 
-     | return FExp ";"   { Return (Just $2) ($1 <-> $3)                                                                                                                      }
-     | return FExp error { %^ \tk s _ -> CompilerM (Just $ Return (Just $2) ($1 <-> info $2)) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
-
-
-VarDecl : var Id "=" FExp ";"   { VarDeclVar $2 $4 ($1 <-> $5)                                                                                                                      }
-        | var Id "=" FExp error { %^ \tk s _ -> CompilerM (Just $ VarDeclVar $2 $4 ($1 <-> info $4)) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
-
-        | Type Id "=" FExp ";"   { VarDeclType $1 $2 $4 (info $1 <-> $5)                                                                                                               }
-        | Type Id "=" FExp error { %^ \tk s _ -> CompilerM (Just $ VarDeclType $1 $2 $4 (cRange $1 $4)) [mkParseError tk "Expected semicolon, received token " Parser Warning Nothing] }
+     | return FExp ";"   { Return (Just $2) ($1 <-> $3)                                                                                                                    }
+     | return FExp error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (Return (Just $2) ($1 <-> info $2)) }
 
 
-Type : BasicType    { TypeBasicType $1 (info $1) }
-     | "[" Type "]" { List $2 ($1 <-> $3)        }
-     | Id           { TypeVar $1 (info $1)       }
+VarDecl : var Id "=" FExp ";"   { VarDeclVar $2 $4 ($1 <-> $5)                                                                                                                    }
+        | var Id "=" FExp error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (VarDeclVar $2 $4 ($1 <-> info $4)) }
+
+        | Type Id "=" FExp ";"   { VarDeclType $1 $2 $4 (info $1 <-> $5)                                                                                                             }
+        | Type Id "=" FExp error { %^ \tk s _ -> warn (mkParseError tk "Expected semicolon, received token " Parser Warning Nothing) >> return (VarDeclType $1 $2 $4 (cRange $1 $4)) }
+
+
+Type : BasicType                  { TypeBasicType $1 (info $1)               }
+     | "[" Type "]"               { List $2 ($1 <-> $3)                      }
+     | Id                         { TypeVar $1 (info $1)                     }
+     | "(" TypeArgs ")" "->" Type { TypeFun (reverse $2) $5 ($1 <-> info $5) }
+
+
+TypeArgs  : Type              { [$1]    }
+          | TypeArgs "," Type { $3 : $1 }
 
 
 BasicType : int  { IntType $1  }
@@ -179,11 +186,11 @@ Exp : Id                 { ExpId $1 (info $1)                }
     | false              { BoolLit False $1                  }
     | true               { BoolLit True $1                   }
 
-    | "(" FExp ")"   { Parenthesis $2 ($1 <-> $3)                                                                                                                        }
-    | "(" FExp error { %^ \tk s _ -> CompilerM (Just $ Parenthesis $2 ($1 <-> info $2)) [mkParseError tk "Unclosed parenthesis, received token " Parser Warning Nothing] }
+    | "(" FExp ")"   { Parenthesis $2 ($1 <-> $3)                                                                                                                      }
+    | "(" FExp error { %^ \tk s _ -> warn (mkParseError tk "Unclosed parenthesis, received token " Parser Warning Nothing) >> return (Parenthesis $2 ($1 <-> info $2)) }
 
-    | "[" "]"   { EmptyList ($1 <-> $2)                                                                                                    }
-    | "[" error { %^ \tk s _ -> CompilerM (Just $ EmptyList $1) [mkParseError tk "Expected \"]\", received token " Parser Warning Nothing] }
+    | "[" "]"   { EmptyList ($1 <-> $2)                                                                                                  }
+    | "[" error { %^ \tk s _ -> warn (mkParseError tk "Expected \"]\", received token " Parser Warning Nothing) >> return (EmptyList $1) }
 
     | FunCall { ExpFunCall $1 (info $1) }
 
@@ -204,7 +211,7 @@ Id : id { Id (getId $1) (getRange $1) }
 
 {
 parseError :: RangedToken -> [String] -> ParseM a
-parseError tk strs = \s p -> CompilerM Nothing [mkParseError tk "Unexpected token " Parser Error (Just ("Possible tokens: " ++ Happy_Prelude.intercalate ", " strs))]
+parseError tk strs = \s p -> throw $ mkParseError tk "Unexpected token " Parser Error (Just ("Possible tokens: " ++ Happy_Prelude.intercalate ", " strs))
 
 -- Extract the range from two AST nodes and combine them.
 cRange :: (Foldable f1, Foldable f2) => f1 Range -> f2 Range -> Range

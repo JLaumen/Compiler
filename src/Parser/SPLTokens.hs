@@ -38,6 +38,7 @@ data Token
     | TokenAmpAmp
     | TokenPipePipe
     -- Binary operators/punctuation
+    | TokenArrow
     | TokenColon
     -- Punctuation
     | TokenEq
@@ -90,6 +91,7 @@ instance Show Token where
         TokenExclEq    -> "!="
         TokenAmpAmp    -> "&&"
         TokenPipePipe  -> "||"
+        TokenArrow     -> "->"
         TokenColon     -> ":"
         TokenEq        -> "="
         TokenComma     -> ","
