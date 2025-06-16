@@ -2,42 +2,16 @@ module TypeChecker.TypeCheckM where
 
 import           Control.Monad.State
 
-import           Data.List
+import           Data.Array
+import           Data.List                (minimumBy)
 import qualified Data.Map                 as M
+import           Data.Set                 (Set, singleton, union)
 
 import           Datastructures.CompilerM
 import           Datastructures.Datatypes
 
-data Type
-    = TInt
-    | TBool
-    | TChar
-    | TVoid
-    | TList Type
-    | TFunction [Type] Type
-    | TTypeVar String
-    | TUndetermined Int
-    | TNothing
-    deriving (Eq, Ord)
-
-instance Show Type where
-    show TInt                 = "Int"
-    show TBool                = "Bool"
-    show TChar                = "Char"
-    show TVoid                = "Void"
-    show (TList t)            = "[" ++ show t ++ "]"
-    show (TFunction args ret) = "fun: " ++ intercalate " -> " (map show args) ++ (if null args then "" else " -> ") ++ show ret
-    show (TTypeVar name)      = name
-    show (TUndetermined i)    = "Undetermined " ++ show i
-    show TNothing             = "Nothing"
-
-data Environment = Environment
-    { identifiers    :: M.Map String Type
-    , parent         :: Maybe Environment
-    , typeVarCounter :: Int
-    , used           :: M.Map String [Type]
-    }
-    deriving (Eq, Show)
+import           TypeChecker.Substitution
+import           TypeChecker.Type
 
 emptyEnvironment :: Environment
 emptyEnvironment = Environment M.empty Nothing 0 M.empty
@@ -64,7 +38,7 @@ closeScope :: TypeCheckM ()
 closeScope = do
     env <- get
     case parent env of
-        Just p  -> put (p { used = used env })
+        Just p  -> put (p { used = used env, typeVarCounter = typeVarCounter env })
         Nothing -> error "No parent environment"
 
 newTypeVar :: TypeCheckM Int
@@ -83,6 +57,30 @@ lookupIdentifier' name env = case M.lookup name (identifiers env) of
 
 lookupIdentifier :: String -> TypeCheckM (Maybe Type)
 lookupIdentifier name = gets $ lookupIdentifier' name
+
+lev :: String -> String -> Int
+lev s t = d!(m,n)
+  where
+    m = length s
+    n = length t
+    d = array ((0,0),(m,n))
+        [((i,j), entry i j) | i <- [0..m], j <- [0..n]]
+    entry 0 j = j
+    entry i 0 = i
+    entry i j = minimum
+      [ d!(i-1,j)+1
+      , d!(i,j-1)+1
+      , d!(i-1,j-1) + if s!!(i-1)==t!!(j-1) then 0 else 1
+      ]
+
+closestMatch :: String -> TypeCheckM String
+closestMatch name = do
+    env <- get
+    let allKeys e = M.keys (identifiers e) ++ maybe [] allKeys (parent e)
+        keys = allKeys env
+        ds = map (\k -> (lev name k, k)) keys
+        bestMatch = minimumBy (\a b -> compare (fst a) (fst b)) ds
+    return $ snd bestMatch
 
 lookupIdentifierScope :: String -> TypeCheckM (Maybe Type)
 lookupIdentifierScope name = do
@@ -114,20 +112,29 @@ existsIdentifierParent name = do
             Nothing -> return False
         Nothing -> return False
 
-addUse :: String -> Type -> TypeCheckM ()
-addUse name t = do
+addUse :: String -> Type -> [Substitution] -> TypeCheckM ()
+addUse name t subs = do
     env <- get
     let newUsed = case M.lookup name (used env) of
-            Just u  -> M.insert name ([t] `union` u) (used env)
-            Nothing -> M.insert name [t] (used env)
-    put $ env { used = newUsed }
+            Just u  -> M.insert name (singleton t `union` u) (used env)
+            Nothing -> M.insert name (singleton t) (used env)
+    let newUsed' = fmap (`addInstantiation` subs) newUsed
+    put $ env { used = newUsed' }
+
+addInstantiation :: Set Type -> [Substitution] -> Set Type
+addInstantiation ts subs = foldr (union . instantiate subs) mempty ts
+
+instantiate :: [Substitution] -> Type -> Set Type
+instantiate subs t = do
+    let t' = substitute subs t
+    singleton t `union` singleton t'
 
 defaultEnvironment :: TypeCheckM ()
 defaultEnvironment = do
     put emptyEnvironment
     mapM_ (uncurry addIdentifier)
-        [("print", TFunction [TTypeVar "a"] TVoid),
-         ("isEmpty", TFunction [TList (TTypeVar "a")] TBool)]
+        [("print", TFunction [TTypeVar "a" True] TVoid),
+         ("isEmpty", TFunction [TList (TTypeVar "a" True)] TBool)]
 
 runTypeCheckM :: TypeCheckM a -> (Maybe a, [CompilerError])
 runTypeCheckM a = runCompilerM (evalStateT a emptyEnvironment)

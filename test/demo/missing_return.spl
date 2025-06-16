@@ -1,0 +1,13 @@
+f(n,m) {
+    if (n >= m) {
+        // return n;
+    } else {
+        return m;
+    }
+    // return n;
+}
+
+main() {
+    print(f(2,1));
+    return;
+}

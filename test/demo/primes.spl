@@ -1,0 +1,34 @@
+isPrime(n) {
+    if (n <= 1) {
+        return False;
+    }
+    var i = 2;
+    while ((i * i) <= n) {
+        if ((n % i) == 0) {
+            return False;
+        }
+        i = i + 1;
+    }
+    return True;
+}
+
+getPrimes(n) {
+    var out = [];
+    var i = 2;
+    var m = 0;
+    while (m < n) {
+        while(!isPrime(i)) {
+            i = i + 1;
+        }
+        m = m + 1;
+        out = i : out;
+        i = i + 1;
+    }
+    return out;
+}
+
+main() {
+    print(isPrime(37));
+    print(getPrimes(100000));
+    return;
+}

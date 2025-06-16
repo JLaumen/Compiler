@@ -1,0 +1,87 @@
+id(x) {
+    return x;
+}
+
+repeat(f, x, n) {
+    if (n == 0) {
+        return x;
+    }
+    return repeat(f, f(x), n-1);
+}
+
+map(f, l) {
+    if (isEmpty(l)) {
+        return [];
+    }
+    return f(l.hd) : map(f, l.tl);
+}
+
+last(l) {
+    return drop(len(l)-1, l).hd;
+}
+
+init(l) {
+    return take(len(l)-1, l);
+}
+
+tail(l) {
+    return l.tl;
+}
+
+head(l) {
+    return l.hd;
+}
+
+drop(n, l) {
+    if (n == 0) {
+        return l;
+    }
+    return drop(n-1, l.tl);
+}
+
+take(n, l) {
+    if (n == 0) {
+        return [];
+    }
+    return l.hd : take(n-1, l.tl);
+}
+
+len(l) {
+    var out = 0;
+    while(!isEmpty(l)) {
+        out = out + 1;
+        l = l.tl;
+    }
+    return out;
+}
+
+max(n, m) {
+    if (n > m) {
+        return n;
+    }
+    return m;
+}
+
+snd(x : a, y : b) {
+    return y;
+}
+
+sndtolast(l) {
+    return last(init(l));
+}
+
+printList(l) {
+    while (!isEmpty(l)) {
+        print(l.hd);
+        l = l.tl;
+    }
+    return;
+}
+
+main() {
+    print('a':'b':[]);
+    print('d');
+    print(False:True:[]);
+    print("Hello, world!");
+    return;
+}

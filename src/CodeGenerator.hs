@@ -12,6 +12,7 @@ import           Data.Char                  (ord)
 import           Data.List                  (intercalate)
 import qualified Data.Map                   as M
 import           Data.Maybe                 (fromJust)
+import           Data.Set                   (Set)
 
 import           Datastructures.AST
 import           Datastructures.Datatypes
@@ -19,10 +20,10 @@ import           Datastructures.Datatypes
 import           Prelude                    hiding (exp, lookup)
 
 import           TypeChecker                (getType)
-import           TypeChecker.TypeCheckM     as E (Type (..))
+import           TypeChecker.Type           as E (Type (..))
 
 -- | Generate LLVM IR code from typed AST
-generate :: SPL (Range, E.Type) -> M.Map String [E.Type] -> String
+generate :: SPL (Range, E.Type) -> M.Map String (Set E.Type) -> String
 generate spl used = evalState (generateCode (unfoldPoly spl used)) initialState
 
 generateCode :: SPL (Range, E.Type) -> CodeGen String
@@ -208,6 +209,20 @@ generateFunCall (FunCall (Id name (_, funType)) args (_, t)) = do
                 reg <- newReg
                 addInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ globalName' ++ "(" ++ argStr ++ ")"
                 return reg
+generateFunCall (FunCallExp exp args (_, t)) = do
+    regExp <- generateFExp exp
+    regs <- mapM generateFExp args
+    let argTypesStr = map (getSize . getType) args
+    let argTup = zip argTypesStr regs
+    let argStr = intercalate ", " (map (\(t', r) -> t' ++ " " ++ r) argTup)
+    let retTypeStr = getSize t
+    if t == TVoid then do
+        addInstruction $ "    call " ++ retTypeStr ++ " " ++ regExp ++ "(" ++ argStr ++ ")"
+        return $ error "Cannot use return value of void function"
+    else do
+        reg <- newReg
+        addInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ regExp ++ "(" ++ argStr ++ ")"
+        return reg
 
 generateFExp :: FExp (Range, E.Type) -> CodeGen String
 generateFExp (FExp exp Nothing _) = generateExp exp

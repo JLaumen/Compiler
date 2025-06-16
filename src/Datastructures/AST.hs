@@ -90,7 +90,9 @@ data Field a
     | Tl a
     deriving (Eq, Foldable, Show)
 
-data FunCall a = FunCall (Id a) [FExp a] a
+data FunCall a
+    = FunCall (Id a) [FExp a] a
+    | FunCallExp (FExp a) [FExp a] a
     deriving (Eq, Foldable, Show)
 
 data Id a = Id String a

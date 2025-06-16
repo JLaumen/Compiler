@@ -1,0 +1,7 @@
+main() {
+    var x = 2:[];
+    var y = 1:x;
+    x.tl = y;
+    print(x);
+    return;
+}

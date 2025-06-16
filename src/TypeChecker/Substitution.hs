@@ -1,12 +1,14 @@
 {-# LANGUAGE FlexibleInstances, InstanceSigs, RecordWildCards #-}
 module TypeChecker.Substitution where
 
-import Datastructures.AST       as A
-import Datastructures.Datatypes
+import qualified Data.Set                 as S
 
-import Prelude                  hiding (exp)
+import           Datastructures.AST       as A
+import           Datastructures.Datatypes
 
-import TypeChecker.TypeCheckM   as E
+import           Prelude                  hiding (exp)
+
+import           TypeChecker.Type         as E
 
 -- | Data type representing a substitution from the first type to the second type.
 data Substitution = Substitution E.Type E.Type
@@ -19,10 +21,10 @@ instance Substitutable E.Type where
     substitute subs tp = foldl (flip substituteT) tp subs
         where
             substituteT :: Substitution -> E.Type -> E.Type
-            substituteT (Substitution from to) t = case t of
+            substituteT (Substitution from to) t = if from == t then to else case t of
                 TList inner -> TList (substituteT (Substitution from to) inner)
                 TFunction args ret -> TFunction (map (substituteT (Substitution from to)) args) (substituteT (Substitution from to) ret)
-                TTypeVar _ -> if t == from then to else t
+                TTypeVar _ _ -> if t == from then to else t
                 TUndetermined _ -> if t == from then to else t
                 _ -> t
 
@@ -37,7 +39,7 @@ instance Substitutable Environment where
         (fmap (substitute subs) identifiers)
         (fmap (substitute subs) parent)
         typeVarCounter
-        (fmap (map (substitute subs)) used)
+        (fmap (S.map (substitute subs)) used)
 
 instance Substitutable a => Substitutable [a] where
     substitute subs = map (substitute subs)
@@ -141,6 +143,8 @@ instance Substitutable (Field (Range, E.Type)) where
 instance Substitutable (FunCall (Range, E.Type)) where
     substitute subs (FunCall idn args a) =
         FunCall (substitute subs idn) (substitute subs args) (substitute subs a)
+    substitute subs (FunCallExp fExp fExps a) =
+        FunCallExp (substitute subs fExp) (substitute subs fExps) (substitute subs a)
 
 instance Substitutable (Id (Range, E.Type)) where
     substitute subs (Id name a) = Id name (substitute subs a)

@@ -1,0 +1,102 @@
+id(x) {
+    return x;
+}
+
+repeat(f, x, n) {
+    if (n == 0) {
+        return x;
+    }
+    return repeat(f, f(x), n-1);
+}
+
+map(f, l) {
+    if (isEmpty(l)) {
+        return [];
+    }
+    return f(l.hd) : map(f, l.tl);
+}
+
+last(l) {
+    return drop(len(l)-1, l).hd;
+}
+
+init(l) {
+    return take(len(l)-1, l);
+}
+
+tail(l) {
+    return l.tl;
+}
+
+head(l) {
+    return l.hd;
+}
+
+drop(n, l) {
+    if (n == 0) {
+        return l;
+    }
+    return drop(n-1, l.tl);
+}
+
+take(n, l) {
+    if (n == 0) {
+        return [];
+    }
+    return l.hd : take(n-1, l.tl);
+}
+
+len(l) {
+    var out = 0;
+    while(!isEmpty(l)) {
+        out = out + 1;
+        l = l.tl;
+    }
+    return out;
+}
+
+max(n, m) {
+    if (n > m) {
+        return n;
+    }
+    return m;
+}
+
+bubble(l, f) {
+    if (len(l) >= 2) {
+        var fst = l.hd;
+        l = l.tl;
+        var snd = l.hd;
+        l = l.tl;
+        if (f(fst,snd)) {
+            return fst : bubble(snd:l, f);
+        }
+        return snd : bubble(fst:l, f);
+    }
+    return l;
+}
+
+sort(l, f) {
+    var i = 0;
+    while (i < len(l)) {
+        l = bubble(l, f);
+        i = i + 1;
+    }
+    return l;
+}
+
+reverse(l) {
+    var out = [];
+    while (!isEmpty(l)) {
+        out = l.hd : out;
+        l = l.tl;
+    }
+    return out;
+}
+
+main() {
+    var s = "Hello, world!";
+    print(s);
+    print(reverse(s));
+    return;
+}

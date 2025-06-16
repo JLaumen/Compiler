@@ -6,6 +6,7 @@ import Datastructures.CompilerM
 import Datastructures.Datatypes
 
 import TypeChecker.Substitution
+import TypeChecker.Type
 import TypeChecker.TypeCheckM
 
 substituteEnv :: [Substitution] -> TypeCheckM [Substitution]
@@ -13,6 +14,12 @@ substituteEnv subs = do
     env <- get
     put $ substitute subs env
     return subs
+
+hasTypeVar :: Type -> Bool
+hasTypeVar (TTypeVar _ True)    = True
+hasTypeVar (TList inner)        = hasTypeVar inner
+hasTypeVar (TFunction args ret) = any hasTypeVar args || hasTypeVar ret
+hasTypeVar _                    = False
 
 unify :: Range -> Type -> Type -> TypeCheckM [Substitution]
 unify range t1 t2 = do
@@ -22,6 +29,9 @@ unify range t1 t2 = do
 
 unify' :: Range -> Type -> Type -> TypeCheckM [Substitution]
 unify' range t1 t2
+    -- We give an error if the first type is an unbound type variable
+    | hasTypeVar t1 = lift $ throw (range, "Invalid use of unbound type variable \"" ++ show t1 ++ "\"", Typing, Error, Just ("Unifying " ++ show t1 ++ " with " ++ show t2))
+
     -- If the types are the same, then no substitutions are necessary.
     | t1 == t2 = return []
 
@@ -77,11 +87,24 @@ unifyF range t1 t2 = do
 
 unifyF' :: Range -> Type -> Type -> TypeCheckM [Substitution]
 unifyF' range t1 t2
+    -- We give an error if the first type has an unbound type variable
+    | hasTypeVar t1 = lift $ throw (range, "Invalid useF of unbound type variable \"" ++ show t1 ++ "\"", Typing, Error, Just ("Unifying " ++ show t1 ++ " with " ++ show t2))
+
     -- If the types are the same, then no substitutions are necessary.
     | t1 == t2 = return []
 
     -- If the second type is a type variable, we can substitute it for the first type.
-    | TTypeVar _ <- t2 = return [Substitution t2 t1]
+    | TTypeVar _ _ <- t2 = return [Substitution t2 t1]
+
+    -- If the second type is a list and the first type is undetermined, we update the undetermined type.
+    | TUndetermined _ <- t1, TList _ <- t2 = do
+        newInt <- newTypeVar
+        let t1' = TList (TUndetermined newInt)
+        let sub = Substitution t1 t1'
+        env <- get
+        put $ substitute [sub] env
+        subs <- unifyF' range t1' t2
+        return $ sub : subs
 
     -- If one (or both) of the types are undetermined, we can just substitute it for the other type.
     | TUndetermined _ <- t1 = return [Substitution t1 t2]

@@ -1,0 +1,13 @@
+var n = 10;
+
+printN() {
+    print(n);
+    return;
+}
+
+main() {
+    var n = True;
+    print(n);
+    printN();
+    return;
+}

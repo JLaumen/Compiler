@@ -6,6 +6,7 @@ import           Control.Monad.State
 import qualified Data.Graph               as G
 import qualified Data.Map                 as M
 import           Data.Maybe
+import           Data.Set                 (Set)
 
 import           Datastructures.AST       as A
 import           Datastructures.CompilerM
@@ -14,29 +15,33 @@ import           Datastructures.Datatypes
 import           Prelude                  hiding (exp)
 
 import           TypeChecker.Substitution
+import           TypeChecker.Type         as E
 import           TypeChecker.TypeCheckM   as E
 import           TypeChecker.Unification
 
-typeCheck :: SPL Range -> TypeCheckM (SPL (Range, E.Type), [Substitution], M.Map String [E.Type])
+typeCheck :: SPL Range -> TypeCheckM (SPL (Range, E.Type), [Substitution], M.Map String (Set E.Type))
 typeCheck (SPL decls) = do
     defaultEnvironment
     getGlobalSignatures decls
     -- Build a dependency graph and sort declarations based on topological sort of SCCs
     let sortedDecls = sortDeclsByDependency decls
-    (decls', subs) <- typeCheckDecls sortedDecls
+    typedCheckSCC <- mapM typeCheckSCC sortedDecls
+    let (nDecls', nSubs) = unzip typedCheckSCC
+    let decls' = concat nDecls'
+    let subs = concat nSubs
     env <- get
     return (substitute subs (SPL decls'), subs, used env)
 
 -- | Sort declarations based on their dependencies.
-sortDeclsByDependency :: [Decl a] -> [Decl a]
+sortDeclsByDependency :: [Decl a] -> [[Decl a]]
 sortDeclsByDependency decls = do
     let declMap = M.fromList [(getDeclName decl, decl) | decl <- decls]
     let edges = [ (decl, getDeclName decl, filter (`M.member` declMap) (getCalls decl)) | decl <- decls ]
     flattenSCCs (G.stronglyConnComp edges)
 
 -- | Flatten SCCs into a list of declarations in topological order.
-flattenSCCs :: [G.SCC (Decl a)] -> [Decl a]
-flattenSCCs = concatMap flattenSCC
+flattenSCCs :: [G.SCC (Decl a)] -> [[Decl a]]
+flattenSCCs = map flattenSCC
 
 -- | Flatten a single SCC.
 flattenSCC :: G.SCC (Decl a) -> [Decl a]
@@ -72,16 +77,18 @@ getCallsFromStmt (If cond funLines mElseLines _) =
 getCallsFromStmt (While cond funLines _) =
     getCallsFromFExp cond ++ concatMap getCallsFromFunLine funLines
 getCallsFromStmt (Assign _ _ exp _) = getCallsFromFExp exp
-getCallsFromStmt (StmtFunCall funCall _) = getFunCallName funCall : concatMap getCallsFromFExp (getFunCallArgs funCall)
+getCallsFromStmt (StmtFunCall funCall _) = getFunCallName funCall ++ concatMap getCallsFromFExp (getFunCallArgs funCall)
 getCallsFromStmt (Return mExp _) = maybe [] getCallsFromFExp mExp
 
 -- | Get the name of a function call.
-getFunCallName :: FunCall a -> String
-getFunCallName (FunCall (Id name _) _ _) = name
+getFunCallName :: FunCall a -> [String]
+getFunCallName (FunCall (Id name _) _ _) = [name]
+getFunCallName (FunCallExp {})           = []
 
 -- | Get the arguments of a function call.
 getFunCallArgs :: FunCall a -> [FExp a]
-getFunCallArgs (FunCall _ args _) = args
+getFunCallArgs (FunCall _ args _)    = args
+getFunCallArgs (FunCallExp _ args _) = args
 
 -- | Get all function calls within a function expression.
 getCallsFromFExp :: FExp a -> [String]
@@ -112,7 +119,7 @@ getCallsFromExp (IntLit _ _) = []
 getCallsFromExp (CharLit _ _) = []
 getCallsFromExp (BoolLit _ _) = []
 getCallsFromExp (Parenthesis exp _) = getCallsFromFExp exp
-getCallsFromExp (ExpFunCall funCall _) = getFunCallName funCall : concatMap getCallsFromFExp (getFunCallArgs funCall)
+getCallsFromExp (ExpFunCall funCall _) = getFunCallName funCall ++ concatMap getCallsFromFExp (getFunCallArgs funCall)
 getCallsFromExp (EmptyList _) = []
 
 getGlobalSignatures :: [Decl Range] -> TypeCheckM ()
@@ -174,6 +181,24 @@ extractArgTypes ((FArg _ mT _):fArgs) = do
     ts <- extractArgTypes fArgs
     return $ t':ts
 
+typeCheckSCC :: [Decl Range] -> TypeCheckM ([Decl (Range, E.Type)], [Substitution])
+typeCheckSCC decls = do
+    (decls', subs) <- typeCheckDecls decls
+    -- Call substitute undetermined on the types of function declarations.
+    let (types, ranges) = unzip $ map getTypeList decls'
+    undSubs <- substituteUndetermined (concat types) (concat ranges)
+    env <- get
+    put $ substitute undSubs env
+    let subs' = subs ++ undSubs
+    return (substitute undSubs decls', subs')
+
+getTypeList :: Decl (Range, E.Type) -> ([E.Type], [Range])
+getTypeList (DeclVarDecl (VarDeclVar {}) _) = ([], [])
+getTypeList (DeclVarDecl (VarDeclType {}) _) = ([], [])
+getTypeList (DeclFunDecl (FunDecl (Id name (r, t)) _ _ _ _) _) = case t of
+    TFunction argTypes retType -> (argTypes ++ [retType], replicate (length argTypes + 1) r)
+    _                          -> error ("Function " ++ name ++ " is not a function type")
+
 typeCheckDecls :: [Decl Range] -> TypeCheckM ([Decl (Range, E.Type)], [Substitution])
 typeCheckDecls [] = return ([], [])
 typeCheckDecls (decl:decls) = do
@@ -181,6 +206,21 @@ typeCheckDecls (decl:decls) = do
     (decls', subs2) <- typeCheckDecls decls
     let decl'' = substitute subs2 decl'
     return (decl'':decls', subs1 ++ subs2)
+
+substituteUndetermined :: [E.Type] -> [Range] -> TypeCheckM [Substitution]
+substituteUndetermined [] [] = return []
+substituteUndetermined (t:ts) (r:rs) = case t of
+    TUndetermined i    -> do
+        subs <- substituteUndetermined ts rs
+        return $ Substitution t (TTypeVar ("t" ++ show i) True):subs
+    TList inner        -> substituteUndetermined (inner:ts) (r:rs)
+    TFunction args ret -> substituteUndetermined (args ++ [ret] ++ ts) (replicate (length args + 1) r ++ rs)
+    TTypeVar a False   -> do
+        subs <- substituteUndetermined ts rs
+        return $ Substitution t (TTypeVar a True):subs
+    TTypeVar _ True -> lift $ throw (r, "Disallowed use of higher order function", Typing, Error, Just ("It has type \"" ++ show t ++ "\""))
+    _                  -> substituteUndetermined ts rs
+substituteUndetermined _ _ = error "substituteUndetermined called with lists of different lengths"
 
 typeCheckDecl :: Decl Range -> TypeCheckM (Decl (Range, E.Type), [Substitution])
 typeCheckDecl (DeclVarDecl varDecl range) = do
@@ -239,20 +279,15 @@ typeCheckFunDecl (FunDecl (Id name idRange) fArgs mRetType funLines funRange) = 
     -- Extract the parent environment.
     closeScope
     -- Substitute undetermined types for type variables.
-    let argTypes' = substitute subs argTypes
-    let retType' = substitute subs retType
-    let subs' = subs ++ substituteUndetermined (retType' : argTypes')
+    -- let argTypes' = substitute subs argTypes
+    -- let retType' = substitute subs retType
+    -- undSubs <- substituteUndetermined (retType' : argTypes') (idRange : map info fArgs)
+    -- env <- get
+    -- put $ substitute undSubs env
+    -- let subs' = subs ++ undSubs
     -- Check if the function returns in all branches.
     if not returns then lift $ throw (idRange, "Function \"" ++ name ++ "\" does not always return", Typing, Error, Nothing)
-    else return (substitute subs' (FunDecl (Id name (idRange, TFunction argTypes retType)) fArgs' mRetType' funLines' (funRange, TNothing)), subs')
-
-substituteUndetermined :: [E.Type] -> [Substitution]
-substituteUndetermined [] = []
-substituteUndetermined (t:ts) = case t of
-    TUndetermined i    -> Substitution t (TTypeVar ("t" ++ show i)):substituteUndetermined ts
-    TList inner        -> substituteUndetermined (inner:ts)
-    TFunction args ret -> substituteUndetermined (args ++ [ret] ++ ts)
-    _                  -> substituteUndetermined ts
+    else return (substitute subs (FunDecl (Id name (idRange, TFunction argTypes retType)) fArgs' mRetType' funLines' (funRange, TNothing)), subs)
 
 typeCheckFArgs :: [FArg Range] -> [E.Type] -> TypeCheckM [FArg (Range, E.Type)]
 typeCheckFArgs [] [] = return []
@@ -279,7 +314,7 @@ typeToType :: A.Type Range -> E.Type
 typeToType (TypeBasicType (IntType _) _)  = TInt
 typeToType (TypeBasicType (BoolType _) _) = TBool
 typeToType (TypeBasicType (CharType _) _) = TChar
-typeToType (TypeVar (Id name _) _)        = TTypeVar name
+typeToType (TypeVar (Id name _) _)        = TTypeVar name False
 typeToType (List innerType _)             = TList (typeToType innerType)
 typeToType (TypeFun fArgs retType _)      = TFunction (map typeToType fArgs) (typeToType retType)
 
@@ -363,7 +398,9 @@ typeCheckStmt (While cond funLines whileRange) retType = do
 typeCheckStmt (Assign (Id name idRange) Nothing fExp assignRange) _ = do
     mVarType <- lookupIdentifier name
     case mVarType of
-        Nothing -> lift $ throw (idRange, "Variable \"" ++ name ++ "\" not defined", Typing, Error, Nothing)
+        Nothing -> do
+            suggestion <- closestMatch name
+            lift $ throw (idRange, "Variable \"" ++ name ++ "\" not defined", Typing, Error, Just ("Did you mean \"" ++ suggestion ++ "\"?"))
         Just varType -> do
             -- Type check the expression.
             (fExp', subs1) <- typeCheckFExp fExp
@@ -378,7 +415,9 @@ typeCheckStmt (Assign (Id name idRange) Nothing fExp assignRange) _ = do
 typeCheckStmt (Assign (Id name idRange) (Just field) fExp assignRange) _ = do
     mVarType <- lookupIdentifier name
     case mVarType of
-        Nothing -> lift $ throw (idRange, "Variable \"" ++ name ++ "\" not defined", Typing, Error, Nothing)
+        Nothing -> do
+            suggestion <- closestMatch name
+            lift $ throw (idRange, "Variable \"" ++ name ++ "\" not defined", Typing, Error, Just ("Did you mean \"" ++ suggestion ++ "\"?"))
         Just varType -> do
             -- Type check the expression.
             (fExp', subs1) <- typeCheckFExp fExp
@@ -454,7 +493,7 @@ typeCheckType :: A.Type Range -> TypeCheckM (A.Type (Range, E.Type))
 typeCheckType (TypeBasicType (IntType intRange) range) = return (TypeBasicType (IntType (intRange, TInt)) (range, TInt))
 typeCheckType (TypeBasicType (BoolType boolRange) range) = return (TypeBasicType (BoolType (boolRange, TBool)) (range, TBool))
 typeCheckType (TypeBasicType (CharType charRange) range) = return (TypeBasicType (CharType (charRange, TChar)) (range, TChar))
-typeCheckType (TypeVar (Id name idRange) range) = return (TypeVar (Id name (idRange, TTypeVar name)) (range, TTypeVar name))
+typeCheckType (TypeVar (Id name idRange) range) = return (TypeVar (Id name (idRange, TTypeVar name False)) (range, TTypeVar name False))
 typeCheckType (List innerType range) = do
     innerType' <- typeCheckType innerType
     return (List innerType' (range, TList (getType innerType')))
@@ -491,6 +530,8 @@ typeCheckFExp (FExp exp (Just field) range) = do
                 let specifiedType = TList specifiedInnerType
                 let specifiedExp = ExpId (Id name (idRange, specifiedType)) (expRange, specifiedType)
                 let subs' = subs ++ [Substitution expType specifiedType]
+                env <- get
+                put (substitute subs' env)
                 case field of
                     Hd hdRange -> return (FExp specifiedExp (Just (Hd (hdRange, TNothing))) (range, specifiedInnerType), subs')
                     Tl tlRange -> return (FExp specifiedExp (Just (Tl (tlRange, TNothing))) (range, specifiedType), subs')
@@ -500,8 +541,9 @@ typeCheckFExp (FExp exp (Just field) range) = do
 
 typeCheckExp :: Exp Range -> TypeCheckM (Exp (Range, E.Type), [Substitution])
 -- TODO: Add more abstraction.
-typeCheckExp (ExpId idn range) = do
+typeCheckExp (ExpId idn@(Id name _) range) = do
     id' <- typeCheckId idn
+    addUse name (getType id') []
     return (ExpId id' (range, getType id'), [])
 -- Addition
 typeCheckExp (Add exp1 exp2 range) = do
@@ -637,7 +679,7 @@ typeCheckExp (Neg exp range) = do
         _ -> do
             let (r, t) = info exp'
             subs2 <- unify r t TInt
-            return (substitute subs2 (Not exp' (range, TInt)), subs1 ++ subs2)
+            return (substitute subs2 (Neg exp' (range, TInt)), subs1 ++ subs2)
 -- Identity
 typeCheckExp (Pos exp range) = do
     (exp', subs1) <- typeCheckFExp exp
@@ -686,7 +728,9 @@ typeCheckFunCall (FunCall (Id name idRange) fExps funRange) = do
     idType <- lookupIdentifier  name
     -- Check if the function is defined.
     case idType of
-        Nothing -> lift $ throw (funRange, "Function \"" ++ name ++ "\" not in scope", Typing, Error, Nothing)
+        Nothing -> do
+            suggestion <- closestMatch name
+            lift $ throw (funRange, "Function \"" ++ name ++ "\" not in scope", Typing, Error, Just ("Did you mean \"" ++ suggestion ++ "\"?"))
         Just funType -> do
             -- Type check the arguments of the function.
             (fExps', subs1) <- typeCheckFExps fExps
@@ -696,12 +740,16 @@ typeCheckFunCall (FunCall (Id name idRange) fExps funRange) = do
             case funType' of
                 TFunction _ retType -> do
                     -- Unify the function call with the function type.
-                    subs2 <- unifyF funRange (TFunction (map getType fExps') retType) funType'
+                    newInt <- newTypeVar
+                    let retType' = TUndetermined newInt
+                    subs2 <- unifyF funRange (TFunction (map getType fExps') retType') funType'
                     -- Remove substitutions of type variables from `subs2`.
-                    let subs2' = filter (\case Substitution (TTypeVar _) _ -> False; _ -> True) subs2
+                    let subs2' = filter (\case Substitution (TTypeVar _ _) _ -> False; _ -> True) subs2
+                    -- Extract subsitutions of type variables from `subs2`.
+                    let subs2'' = filter (\case Substitution (TTypeVar _ _) _ -> True; _ -> False) subs2
                     env <- get
                     put $ substitute subs2' env
-                    addUse name (substitute subs2 funType')
+                    addUse name (substitute subs2 funType') subs2''
                     return (substitute subs2 (FunCall (Id name (idRange, funType')) fExps' (funRange, retType)), subs1 ++ subs2')
                 TUndetermined _ -> do
                     -- If the function type is undetermined, we can assume that it is a function type.
@@ -711,12 +759,43 @@ typeCheckFunCall (FunCall (Id name idRange) fExps funRange) = do
                     -- Unify the function call with the function type.
                     subs2 <- unifyF funRange funType'' funType'
                     -- Remove substitutions of type variables from `subs2`.
-                    let subs2' = filter (\case Substitution (TTypeVar _) _ -> False; _ -> True) subs2
+                    let subs2' = filter (\case Substitution (TTypeVar _ _) _ -> False; _ -> True) subs2
+                    -- Extract subsitutions of type variables from `subs2`.
+                    let subs2'' = filter (\case Substitution (TTypeVar _ _) _ -> True; _ -> False) subs2
                     env <- get
                     put $ substitute subs2' env
-                    addUse name (substitute subs2 funType')
+                    addUse name (substitute subs2 funType') subs2''
                     return (substitute subs2 (FunCall (Id name (idRange, funType')) fExps' (funRange, retType)), subs1 ++ subs2')
-                _ -> lift $ throw (funRange, "Identifier \"" ++ name ++ "\" is not a function", Typing, Error, Nothing)
+                _ -> lift $ throw (funRange, "Identifier \"" ++ name ++ "\" is not a function", Typing, Error, Just ("It has type \"" ++ show funType' ++ "\""))
+typeCheckFunCall (FunCallExp fExp fExps funRange) = do
+    (fExp', subs1) <- typeCheckFExp fExp
+    (fExps', subs2) <- typeCheckFExps fExps
+    let fExp'' = substitute subs2 fExp'
+    let expType = getType fExp''
+    case expType of
+        TFunction _ _ -> do
+            -- Unify the function call with the function type.
+            newInt <- newTypeVar
+            let retType' = TUndetermined newInt
+            subs3 <- unifyF funRange (TFunction (map getType fExps') retType') expType
+            -- Remove substitutions of type variables from `subs3`.
+            let subs3' = filter (\case Substitution (TTypeVar _ _) _ -> False; _ -> True) subs3
+            env <- get
+            put $ substitute subs3' env
+            return (substitute subs3 (FunCallExp fExp'' fExps' (funRange, retType')), subs1 ++ subs2 ++ subs3')
+        TUndetermined _ -> do
+            -- If the function type is undetermined, we can assume that it is a function type.
+            newInt <- newTypeVar
+            let retType = TUndetermined newInt
+            let funType = TFunction (map getType fExps') retType
+            -- Unify the function call with the function type.
+            subs3 <- unifyF funRange funType expType
+            -- Remove substitutions of type variables from `subs3`.
+            let subs3' = filter (\case Substitution (TTypeVar _ _) _ -> False; _ -> True) subs3
+            env <- get
+            put $ substitute subs3' env
+            return (substitute subs3 (FunCallExp fExp'' fExps' (funRange, retType)), subs1 ++ subs2 ++ subs3')
+        _ -> lift $ throw (funRange, "Expression \"" ++ show fExp'' ++ "\" is not a function", Typing, Error, Just ("It has type \"" ++ show expType ++ "\""))
 
 -- | Type check multiple function arguments.
 typeCheckFExps :: [FExp Range] -> TypeCheckM ([FExp (Range, E.Type)], [Substitution])
@@ -733,7 +812,9 @@ typeCheckId (Id name range) = do
     varType <- lookupIdentifier name
     case varType of
         Just t  -> return $ Id name (range, t)
-        Nothing -> lift $ throw (range, "Variable \"" ++ name ++ "\" not in scope", Typing, Error, Nothing)
+        Nothing -> do
+            suggestion <- closestMatch name
+            lift $ throw (range, "Variable \"" ++ name ++ "\" not in scope", Typing, Error, Just ("Did you mean \"" ++ suggestion ++ "\"?"))
 
 -- | Get the range of an AST node.
 getRange :: Foldable f => f (Range, a) -> Range

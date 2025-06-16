@@ -19,6 +19,7 @@ data Token
     | TokenCharLit Char
     | TokenFalse
     | TokenIntLit Int
+    | TokenStrLit String
     | TokenTrue
     -- Unary/binary operators
     | TokenPlus
@@ -76,6 +77,7 @@ instance Show Token where
         TokenCharLit c -> "'" ++ show c ++ "'"
         TokenFalse     -> "False"
         TokenIntLit i  -> show i
+        TokenStrLit s  -> "\"" ++ s ++ "\""
         TokenTrue      -> "True"
         TokenPlus      -> "+"
         TokenMinus     -> "-"
@@ -134,3 +136,7 @@ getChr _                                   = error "Not a TokenCharLit"
 getInt :: RangedToken -> Int
 getInt (RangedToken (TokenIntLit int) _) = int
 getInt _                                 = error "Not a TokenIntLit"
+
+getStr :: RangedToken -> String
+getStr (RangedToken (TokenStrLit str) _) = str
+getStr _                                 = error "Not a TokenStrLit"

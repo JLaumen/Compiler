@@ -78,6 +78,7 @@ executable spl-compiler
         TypeChecker,
         TypeChecker.PrettyPrinter,
         TypeChecker.Substitution,
+        TypeChecker.Type,
         TypeChecker.TypeCheckM,
         TypeChecker.Unification
 
