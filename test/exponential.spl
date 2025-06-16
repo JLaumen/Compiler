@@ -1,8 +1,0 @@
-test(a, b, c) {
-    return a;
-}
-
-main() {
-    test(1,2,3);
-    return 0;
-}

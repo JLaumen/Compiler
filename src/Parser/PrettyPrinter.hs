@@ -95,6 +95,7 @@ prettifyField (Tl _) = ".tl"
 
 prettifyFunCall :: FunCall a -> String
 prettifyFunCall (FunCall idn fExps _) = prettifyId idn ++ "(" ++ intercalate ", " (map prettifyFExp fExps) ++ ")"
+prettifyFunCall (FunCallExp fExp fExps _) = prettifyFExp fExp ++ "(" ++ intercalate ", " (map prettifyFExp fExps) ++ ")"
 
 prettifyId :: Id a -> String
 prettifyId (Id idn _) = idn

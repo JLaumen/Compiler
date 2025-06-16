@@ -1,0 +1,12 @@
+snd(l) {
+    return (l.tl).hd;
+}
+
+main() {
+    print(snd(l));
+    print(snd(m));
+    return;
+}
+
+var l = 1:2:3:[];
+var m = "abc";

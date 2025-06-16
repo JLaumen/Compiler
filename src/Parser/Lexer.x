@@ -49,8 +49,9 @@ $white+ ;
 "tl" { \_ _ -> TokenTail }
 
 -- Literals
-"'" . "'"   { \_ s -> TokenCharLit $ s!!1   }
-@digit+     { \_ s -> TokenIntLit  $ read s }
+"'" . "'"    { \_ s -> TokenCharLit $ s!!1          }
+@digit+      { \_ s -> TokenIntLit  $ read s        }
+\" [^\"]* \" { \_ s -> TokenStrLit  $ init (tail s) }
 
 -- Operators
 -- The 2-character operators should come before the

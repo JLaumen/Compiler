@@ -1,21 +1,20 @@
 module Main where
 
 import           CodeGenerator
-import           CodeGenerator.PolyUnfolder
 
 import           Datastructures.CompilerM
 import           Datastructures.Datatypes
 
 import           Parser
 import           Parser.Lexer
-import qualified Parser.PrettyPrinter       as PPP
+import qualified Parser.PrettyPrinter      as PPP
 
-import           Prelude                    hiding (lex)
+import           Prelude                   hiding (lex)
 
 import           System.Environment
 
 import           TypeChecker
-import qualified TypeChecker.PrettyPrinter  as TPP
+import qualified TypeChecker.PrettyPrinter as TPP
 import           TypeChecker.TypeCheckM
 
 main :: IO ()
@@ -94,7 +93,7 @@ runTypeChecker filePath = do
                     print instances
                     print ""
                     reportErrors filePath content errs
-                    TPP.prettyPrint (unfoldPoly typedTree instances)
+                    TPP.prettyPrint typedTree
         Nothing -> do
             reportErrors filePath content parseErrs
             putStrLn "There were some unrecoverable errors, no syntax tree could be generated!"

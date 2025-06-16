@@ -12,7 +12,7 @@ import Datastructures.Datatypes
 import Prelude                  hiding (exp)
 
 import TypeChecker              (getType)
-import TypeChecker.TypeCheckM   as E
+import TypeChecker.Type         as E
 
 tab :: String
 tab = "    "
@@ -49,14 +49,15 @@ addGlobalToSymbolTable (DeclFunDecl (FunDecl (Id name (_, t)) _ _ _ _) _) = do
     addSymbol (if name == "main" then name else name ++ "_" ++ getFunTypeStr t) globalName
 
 getFunTypeStr :: E.Type -> String
-getFunTypeStr (TFunction args ret) = concatMap getFunTypeStr args ++ getFunTypeStr ret
+getFunTypeStr (TFunction args ret) = "_" ++ concatMap getFunTypeStr args ++ getFunTypeStr ret ++ "_"
 getFunTypeStr (TList t)            = "list" ++ getFunTypeStr t
 getFunTypeStr TInt                 = "int_"
 getFunTypeStr TBool                = "bool_"
 getFunTypeStr TChar                = "char_"
-getFunTypeStr TNothing             = "_"
+getFunTypeStr TNothing             = "nothing_"
 getFunTypeStr TVoid                = "void_"
-getFunTypeStr _                    = error "getFunTypeStr: Unsupported type"
+getFunTypeStr (TUndetermined i)    = error $ "getFunTypeStr: Undetermined type " ++ show i
+getFunTypeStr (TTypeVar name _)      = error $ "getFunTypeStr: Type variable " ++ name ++ " encountered"
 
 generateGlobalVarDecl :: VarDecl (Range, E.Type) -> CodeGen ()
 -- The type is already determined in the type checker, so we can throw away the type in the source code
@@ -74,7 +75,7 @@ generateGlobalVarDecl (VarDeclVar (Id name _) (FExp exp Nothing _) (_, t)) = do
         BoolLit value _ -> do
             addInstruction $ globalName ++ " = global " ++ sz ++ " " ++ show (if value then 1 :: Int else 0) ++ "\n"
         _              -> do
-            addInstruction $ globalName ++ " = global " ++ sz ++ " 0\n"
+            addInstruction $ globalName ++ " = global " ++ sz ++ " null\n"
             addInitInstruction $ "; Start initialize global variable " ++ name
             reg <- generateInitExp exp
             addInitInstruction $ "store " ++ sz ++ " " ++ reg ++ ", " ++ sz ++ "* " ++ globalName
@@ -279,3 +280,17 @@ generateInitFunCall (FunCall (Id name (_, funType)) args (_, t)) = do
                 reg <- newReg
                 addInitInstruction $ tab ++ reg ++ " = call " ++ retTypeStr ++ " " ++ globalName' ++ "(" ++ argStr ++ ")"
                 return reg
+generateInitFunCall (FunCallExp fExp fExps _) = do
+    reg <- generateInitFExp fExp
+    regs <- mapM generateInitFExp fExps
+    let argTypesStr = getSize (getType fExp) : map (getSize . getType) fExps
+    let argTup = zip argTypesStr (reg : regs)
+    let argStr = intercalate ", " (map (\(t', r) -> t' ++ " " ++ r) argTup)
+    let retTypeStr = getSize (getType fExp)
+    if retTypeStr == "void" then do
+        addInitInstruction $ "    call " ++ retTypeStr ++ " " ++ reg ++ "(" ++ argStr ++ ")"
+        return $ error "Cannot use return value of void function"
+    else do
+        retReg <- newReg
+        addInitInstruction $ tab ++ retReg ++ " = call " ++ retTypeStr ++ " " ++ reg ++ "(" ++ argStr ++ ")"
+        return retReg

@@ -2,6 +2,7 @@ module CodeGenerator.CodeGen where
 
 import Control.Monad.State
 
+import Data.List           (isPrefixOf)
 import Data.Map            hiding (map)
 
 import Prelude             hiding (lookup)
@@ -31,10 +32,15 @@ lookupSymbol name (SymbolTable smbs parent) =
             Nothing          -> Nothing
 
 getSymbol :: String -> CodeGen (Maybe String)
-getSymbol name = do
-    st <- get
-    let value = lookupSymbol name (symbolTable st)
-    return value
+getSymbol name =
+    -- If string starts with "isEmpty__", then return "@isEmpty_list"
+    -- Perhaps we could add some more abstraction in the future,
+    -- But since this is the only built-in function that works for all types,
+    -- this is fine for now.
+    if "isEmpty__" `isPrefixOf` name then
+        return $ Just "@isEmpty_list"
+    else
+        gets (lookupSymbol name . symbolTable)
 
 addSymbol :: String -> String -> CodeGen ()
 addSymbol name value = do
@@ -83,17 +89,12 @@ closeScope = do
 
 initialTable :: Map String String
 initialTable =
-    ( insert "isEmpty_listint_bool_" "@isEmpty_list"
-    . insert "isEmpty_listchar_bool_" "@isEmpty_list"
-    . insert "isEmpty_listbool_bool_" "@isEmpty_list"
-    . insert "isEmpty_listlist_bool_" "@isEmpty_list"
-    . insert "print_int_void_" "@print_int"
-    . insert "print_char_void_" "@print_char"
-    . insert "print_bool_void_" "@print_bool"
-    . insert "print_listint_void_" "@print_list"
-    . insert "print_listchar_void_" "@print_list"
-    . insert "print_listbool_void_" "@print_list"
-    . insert "print_listlist_void_" "@print_list"
+    ( insert "print__int_void__" "@print_int"
+    . insert "print__char_void__" "@print_char"
+    . insert "print__bool_void__" "@print_bool"
+    . insert "print__listint_void__" "@print_listint"
+    . insert "print__listchar_void__" "@print_listchar"
+    . insert "print__listbool_void__" "@print_listbool"
     ) empty
 
 -- | Initialize the code generator state

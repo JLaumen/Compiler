@@ -1,0 +1,9 @@
+main() {
+    print("There is a missing semicolon here!")
+    print("There is one here!");
+    if True {
+        print("True is True!");
+        return;
+    }
+    return;
+}

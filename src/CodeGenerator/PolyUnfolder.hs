@@ -1,15 +1,13 @@
 module CodeGenerator.PolyUnfolder where
 
-import           Control.Monad            (replicateM)
-
 import qualified Data.Map                 as M
-import           Data.Set                 hiding (foldr, map)
+import qualified Data.Set                 as S
 
 import           Datastructures.AST
 import           Datastructures.Datatypes
 
 import           TypeChecker.Substitution
-import           TypeChecker.TypeCheckM   as E
+import           TypeChecker.Type         as E
 
 -- | Unfolds a polymorphic function by replacing its type variables with concrete types.
 -- Each type variable is replaced with each of the concrete types includign int, char, bool, and list.
@@ -19,34 +17,33 @@ import           TypeChecker.TypeCheckM   as E
 -- (char -> int), (char -> char), (char -> bool), (char -> list),
 -- (bool -> int), (bool -> char), (bool -> bool), (bool -> list),
 -- (list -> int), (list -> char), (list -> bool), (list -> list)
-unfoldPoly :: SPL (Range, E.Type) -> M.Map String [E.Type] -> SPL (Range, E.Type)
-unfoldPoly (SPL decls) _ = SPL (concatMap unfoldDecl decls)
+unfoldPoly :: SPL (Range, E.Type) -> M.Map String (S.Set E.Type) -> SPL (Range, E.Type)
+unfoldPoly (SPL decls) u = SPL (concatMap (`unfoldDecl` u) decls)
 
-unfoldDecl :: Decl (Range, E.Type) -> [Decl (Range, E.Type)]
-unfoldDecl (DeclFunDecl f@(FunDecl {}) i) = do
-    let funs = replaceFun f
-    map (`DeclFunDecl` i) funs
-unfoldDecl d = [d]
+unfoldDecl :: Decl (Range, E.Type) -> M.Map String (S.Set E.Type) -> [Decl (Range, E.Type)]
+unfoldDecl d@(DeclFunDecl f@(FunDecl (Id name _) _ _ _ _) i) u = if name == "main" then [d] else do
+    let mConcreteTypes = M.lookup name u
+    case mConcreteTypes of
+        Nothing -> []
+        Just concreteTypes -> do
+            -- Remove concrete types that contain type variables, except for the main function
+            let concreteTypes' = S.filter (not . hasTypeVar) concreteTypes
+            let funs = replicate (length concreteTypes') f
+            map (`DeclFunDecl` i) $ zipWith monomorphise funs (S.toList concreteTypes')
+unfoldDecl d _ = [d]
 
-replaceFun :: FunDecl (Range, E.Type) -> [FunDecl (Range, E.Type)]
-replaceFun f@(FunDecl (Id _ (_, funType)) _ _ _ _) = do
-    let subs = getSubs (getTypeVars funType)
-    let funs = replicate (length subs) f
-    zipWith substitute subs funs
+monomorphise :: FunDecl (Range, E.Type) -> E.Type -> FunDecl (Range, E.Type)
+monomorphise f@(FunDecl (Id _ (_, funType)) _ _ _ _) concreteType = substitute (getSubs funType concreteType) f
 
-concreteTypes :: [E.Type]
-concreteTypes = [E.TInt, E.TChar, E.TBool, E.TList TNothing]
+getSubs :: E.Type -> E.Type -> [Substitution]
+getSubs (E.TFunction args1 ret1) (E.TFunction args2 ret2) =
+    concat (zipWith getSubs args1 args2) ++ getSubs ret1 ret2
+getSubs (E.TList t1) (E.TList t2) = getSubs t1 t2
+getSubs t1@(E.TTypeVar _ _) t2 = [Substitution t1 t2]
+getSubs _ _ = []
 
--- | Given a list of type variables, return all combinations of substitutions
-getSubs :: Set E.Type -> [[Substitution]]
-getSubs ts = do
-    let tvs = toList ts
-    map (zipWith Substitution tvs) (replicateM (length tvs) concreteTypes)
-
-getTypeVars :: E.Type -> Set E.Type
-getTypeVars t@(E.TTypeVar _) = singleton t
-getTypeVars (E.TList t) = getTypeVars t
-getTypeVars (E.TFunction args retType) = do
-    let argTypes = map getTypeVars args
-    foldr union (getTypeVars retType) argTypes
-getTypeVars _ = empty
+hasTypeVar :: E.Type -> Bool
+hasTypeVar (E.TTypeVar _ _)       = True
+hasTypeVar (E.TList t)            = hasTypeVar t
+hasTypeVar (E.TFunction args ret) = any hasTypeVar args || hasTypeVar ret
+hasTypeVar _                      = False

@@ -1,0 +1,7 @@
+main() {
+    var x = True;
+    var y = 1;
+    var z = x && y;
+    print(z);
+    return;
+}

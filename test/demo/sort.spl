@@ -1,0 +1,122 @@
+isEven(n) {
+    if (n < 0) {
+        n = -n;
+    }
+    if (n == 0) {
+        return True;
+    }
+    return !isOdd(n-1);
+}
+
+isOdd(n) {
+    if (n < 0) {
+        n = -n;
+    }
+    if (n == 0) {
+        return False;
+    }
+    return !isOdd(n-1);
+}
+
+compare(n,m) {
+    if (isEven(n)) {
+        return True;
+    }
+    if (isEven(m)) {
+        return False;
+    }
+    return True;
+}
+
+getIndex(l, i) {
+    var j = 0;
+    while (j < i) {
+        l = l.tl;
+    }
+    return l.hd;
+}
+
+put(l, n, i) {
+    if (isEmpty(l)) {
+        return [];
+    }
+    if (i == 0) {
+        return n : l.tl;
+    }
+    return l.hd : put(l.tl, n, i-1);
+}
+
+swap(l, i, j) {
+    var fst = getIndex(l, i);
+    var snd = getIndex(l, j);
+    l = put(l, fst, j);
+    l = put(l, snd, i);
+    return l;
+}
+
+len(l) {
+    var n = 0;
+    while (!isEmpty(l)) {
+        n = n + 1;
+        l = l.tl;
+    }
+    return n;
+}
+
+bubble(l, f) {
+    if (len(l) >= 2) {
+        var fst = l.hd;
+        l = l.tl;
+        var snd = l.hd;
+        l = l.tl;
+        if (f(fst,snd)) {
+            return fst : bubble(snd:l, f);
+        }
+        return snd : bubble(fst:l, f);
+    }
+    return l;
+}
+
+sort(l, f) {
+    var i = 0;
+    while (i < len(l)) {
+        l = bubble(l, f);
+        i = i + 1;
+    }
+    return l;
+}
+
+compare2(n,m) {
+    if (n <= m) {
+        return True;
+    }
+    return False;
+}
+
+compare3(n,m) {
+    return True;
+}
+
+compare4(n : Bool,m : Bool) {
+    return n;
+}
+
+main() {
+    var l = 4:2:3:1:6:5:4:9:17:42:37:[];
+    print(l);
+    print(len(l));
+    print(sort(l, compare));
+    return;
+}
+
+/*
+    var m = True:False:False:False:True:True:False:False:False:False:True:[];
+    print(m);
+    print(len(m));
+    i = 0;
+    while (i < len(m)) {
+        m = bubble(m, compare4);
+        print(m);
+        i = i + 1;
+    }
+*/

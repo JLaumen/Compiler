@@ -5,7 +5,7 @@ import Data.List                (intercalate)
 import Datastructures.AST       as A
 import Datastructures.Datatypes
 
-import TypeChecker.TypeCheckM   as E
+import TypeChecker.Type         as E
 
 showType :: E.Type -> String
 showType TNothing = ""
@@ -102,6 +102,7 @@ prettifyField (Tl _) = ".tl"
 
 prettifyFunCall :: FunCall (Range, E.Type) -> String
 prettifyFunCall (FunCall idn fExps (_, t)) = prettifyId idn ++ "(" ++ intercalate ", " (map prettifyFExp fExps) ++ ")" ++ showType t
+prettifyFunCall (FunCallExp fExp fExps (_, t)) = prettifyFExp fExp ++ "(" ++ intercalate ", " (map prettifyFExp fExps) ++ ")" ++ showType t
 
 prettifyId :: Id (Range, E.Type) -> String
 prettifyId (Id idn (_, t)) = idn ++ showType t

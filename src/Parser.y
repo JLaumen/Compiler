@@ -4,6 +4,7 @@ module Parser (parse) where
 import Datastructures.AST
 import Datastructures.CompilerM
 import Datastructures.Datatypes
+import Data.List (foldl')
 import Parser.Lexer
 import Parser.ParseM
 import Parser.SPLTokens
@@ -12,7 +13,11 @@ import Parser.SPLTokens
 -- Ensure that we will not compile if there are any conflicts in the grammar.
 %error     { parseError }
 %error.expected
-%expect 0
+-- There are two shift/reduce conflicts that are not easy to resolve,
+-- namely because of the missing %shift for the + and - unary operators.
+-- Happy does not allow for multiple directives to be given, however
+-- the default behaviour is to shift, which is what we want.
+%expect 2
 %lexer     { lexer } { RangedToken TokenEOF _ }
 %monad     { ParseM } { thenParseM } { returnParseM }
 %name parser SPL
@@ -35,6 +40,7 @@ import Parser.SPLTokens
     charLit { RangedToken (TokenCharLit _) _ }
     false   { RangedToken TokenFalse     $$  }
     intLit  { RangedToken (TokenIntLit  _) _ }
+    strLit  { RangedToken (TokenStrLit  _) _ }
     true    { RangedToken TokenTrue      $$  }
     -- Operators
     "->"    { RangedToken TokenArrow     $$  }
@@ -163,28 +169,38 @@ FExp : Exp %shift { FExp $1 Nothing (info $1)        }
      | Exp Field  { FExp $1 (Just $2) (cRange $1 $2) }
 
 
-Exp : Id                 { ExpId $1 (info $1)                }
-    | FExp "+" FExp      { Add $1 $3 (cRange $1 $3)          }
-    | FExp "-" FExp      { Sub $1 $3 (cRange $1 $3)          }
-    | FExp "*" FExp      { Mul $1 $3 (cRange $1 $3)          }
-    | FExp "/" FExp      { Div $1 $3 (cRange $1 $3)          }
-    | FExp "%" FExp      { Mod $1 $3 (cRange $1 $3)          }
-    | FExp "==" FExp     { Eq $1 $3 (cRange $1 $3)           }
-    | FExp "<" FExp      { Lt $1 $3 (cRange $1 $3)           }
-    | FExp ">" FExp      { Gt $1 $3 (cRange $1 $3)           }
-    | FExp "<=" FExp     { Le $1 $3 (cRange $1 $3)           }
-    | FExp ">=" FExp     { Ge $1 $3 (cRange $1 $3)           }
-    | FExp "!=" FExp     { Neq $1 $3 (cRange $1 $3)          }
-    | FExp "&&" FExp     { And $1 $3 (cRange $1 $3)          }
-    | FExp "||" FExp     { Or $1 $3 (cRange $1 $3)           }
-    | FExp ":" FExp      { Cons $1 $3 (cRange $1 $3)         }
-    | "!" FExp           { Not $2 ($1 <-> info $2)           }
-    | "-" FExp %prec NEG { Neg $2 ($1 <-> info $2)           }
-    | "+" FExp %prec POS { Pos $2 ($1 <-> info $2)           }
-    | intLit             { IntLit (getInt $1) (getRange $1)  }
-    | charLit            { CharLit (getChr $1) (getRange $1) }
-    | false              { BoolLit False $1                  }
-    | true               { BoolLit True $1                   }
+Exp : Id %shift             { ExpId $1 (info $1)                }
+    | FExp "+" FExp %shift  { Add $1 $3 (cRange $1 $3)          }
+    | FExp "-" FExp %shift  { Sub $1 $3 (cRange $1 $3)          }
+    | FExp "*" FExp %shift  { Mul $1 $3 (cRange $1 $3)          }
+    | FExp "/" FExp %shift  { Div $1 $3 (cRange $1 $3)          }
+    | FExp "%" FExp %shift  { Mod $1 $3 (cRange $1 $3)          }
+    | FExp "==" FExp %shift { Eq $1 $3 (cRange $1 $3)           }
+    | FExp "<" FExp %shift  { Lt $1 $3 (cRange $1 $3)           }
+    | FExp ">" FExp %shift  { Gt $1 $3 (cRange $1 $3)           }
+    | FExp "<=" FExp %shift { Le $1 $3 (cRange $1 $3)           }
+    | FExp ">=" FExp %shift { Ge $1 $3 (cRange $1 $3)           }
+    | FExp "!=" FExp %shift { Neq $1 $3 (cRange $1 $3)          }
+    | FExp "&&" FExp %shift { And $1 $3 (cRange $1 $3)          }
+    | FExp "||" FExp %shift { Or $1 $3 (cRange $1 $3)           }
+    | FExp ":" FExp %shift  { Cons $1 $3 (cRange $1 $3)         }
+    | "!" FExp %shift       { Not $2 ($1 <-> info $2)           }
+    | "-" FExp %prec NEG    { Neg $2 ($1 <-> info $2)           }
+    | "+" FExp %prec POS    { Pos $2 ($1 <-> info $2)           }
+    | intLit                { IntLit (getInt $1) (getRange $1)  }
+    | charLit               { CharLit (getChr $1) (getRange $1) }
+
+    -- We parse a string as a list of characters.
+    | strLit { do
+        let str = reverse $ getStr $1
+        let ran = getRange $1
+        let chars = map (`CharLit` ran) str
+        let fChars = map (\c -> FExp c Nothing ran) chars
+        foldl' (\acc c -> Cons c (FExp acc Nothing ran) (ran)) (EmptyList ran) fChars
+    }
+
+    | false { BoolLit False $1 }
+    | true  { BoolLit True $1  }
 
     | "(" FExp ")"   { Parenthesis $2 ($1 <-> $3)                                                                                                                      }
     | "(" FExp error { %^ \tk s _ -> warn (mkParseError tk "Unclosed parenthesis, received token " Parser Warning Nothing) >> return (Parenthesis $2 ($1 <-> info $2)) }
@@ -199,7 +215,8 @@ Field : "." head { Hd ($1 <-> $2) }
       | "." tail { Tl ($1 <-> $2) }
 
 
-FunCall : Id "(" FExps ")" { FunCall $1 (reverse $3) (info $1 <-> $4) }
+FunCall : Id "(" FExps ")"   { FunCall $1 (reverse $3) (info $1 <-> $4)    }
+        | FExp "(" FExps ")" { FunCallExp $1 (reverse $3) (info $1 <-> $4) }
 
 
 FExps : {- empty -}    { []      }
